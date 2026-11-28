@@ -86,6 +86,57 @@ APPROVED_RECONCILIATIONS = {
     "BK1279": {"set_payments": ((400.0, 1200.0), (400.0, 800.0))},
 }
 
+# September 2026, against the accountant's sheet made from the register (owner approved 28 Nov:
+# build A, B, C). `total` is the accountant's amount for the booking. Not included until the
+# owner confirms from the register: BK1049 and BK0788 (which room got the Org rate) and the
+# group's extra beds (kept as the app has them, so the group totals below include them).
+_BULK = {"Cat I": {"room_rent": 470.0, "license_fee": 30.0}, "Cat II": {"room_rent": 385.0, "license_fee": 15.0}}
+_SEP = {"label": "September register"}
+SEPTEMBER_RECONCILIATIONS = {
+    # bulk booking (sheet ser 84-95, bills 21531-21542): special rate, owner-confirmed
+    "BK1105": {**_SEP, "special_rates": _BULK, "total": 4000.0},
+    "BK1106": {**_SEP, "special_rates": _BULK, "total": 2300.0},
+    "BK1107": {**_SEP, "special_rates": _BULK, "total": 3800.0},
+    "BK1108": {**_SEP, "special_rates": _BULK, "total": 1900.0},
+    "BK1109": {**_SEP, "special_rates": _BULK, "total": 2300.0},
+    "BK1110": {**_SEP, "special_rates": _BULK, "total": 2000.0},
+    "BK1117": {**_SEP, "special_rates": _BULK, "total": 3800.0},
+    "BK1118": {**_SEP, "special_rates": _BULK, "total": 1900.0},
+    "BK1119": {**_SEP, "special_rates": _BULK, "total": 1900.0},
+    # billed Non-Org in the app, Org on the sheet
+    "BK0985": {**_SEP, "org_rate": True, "total": 3500.0},
+    "BK1026": {**_SEP, "org_rate": True, "total": 600.0},
+    "BK0951": {**_SEP, "org_rate": True, "extra_bed": (1, 2), "total": 1350.0},
+    "BK1042": {**_SEP, "org_rate": True, "extra_bed": (1, 4), "total": 2700.0},
+    "BK0972": {**_SEP, "org_rate": True, "total": 600.0},
+    "BK1084": {**_SEP, "org_rate": True, "total": 600.0},
+    "BK0808": {**_SEP, "org_rate": True, "total": 1800.0},
+    "BK1060": {**_SEP, "org_rate": True, "total": 1800.0},
+    "BK1073": {**_SEP, "org_rate": True, "total": 700.0},
+    "BK1070": {**_SEP, "org_rate": True, "total": 700.0},
+    "BK0913": {**_SEP, "org_rate": True, "total": 2800.0},
+    "BK1077": {**_SEP, "org_rate": True, "total": 700.0},
+    "BK1075": {**_SEP, "org_rate": True, "total": 1400.0},
+    "BK1078": {**_SEP, "org_rate": True, "total": 4050.0},
+    "BK1080": {**_SEP, "org_rate": True, "total": 2100.0},
+    "BK1086": {**_SEP, "org_rate": True, "total": 2400.0},
+    "BK1085": {**_SEP, "org_rate": True, "total": 2800.0},
+    "BK0938": {**_SEP, "org_rate": True, "total": 2800.0},
+    "BK1041": {**_SEP, "org_rate": True, "total": 3825.0},
+    "BK1136": {**_SEP, "org_rate": True, "total": 2800.0},
+    # early-departure penalty not charged on the sheet (BK0791 also one room Org)
+    "BK0791": {**_SEP, "org_rate": True, "waive_penalty": True, "total": 1400.0},
+    "BK0802": {**_SEP, "waive_penalty": True, "total": 2400.0},
+    # extra beds charged on the sheet, never entered at check-out
+    "BK0822": {**_SEP, "extra_bed": (1, 7), "total": 6125.0},
+    "BK1062": {**_SEP, "extra_bed": (1, 1), "total": 875.0},
+    "BK1088": {**_SEP, "extra_bed": (1, 3), "total": 2325.0},
+    "BK1101": {**_SEP, "extra_bed": (1, 1), "total": 875.0},
+    "BK1018": {**_SEP, "extra_bed": (2, 3), "total": 4050.0},
+    "BK1165": {**_SEP, "extra_bed": (2, 3), "total": 4650.0},
+}
+APPROVED_RECONCILIATIONS.update(SEPTEMBER_RECONCILIATIONS)
+
 # The dashboard's Net Revenue counts the PAYMENTS LOG (db.payments), not the booking's advance /
 # final-payment fields. The October payment-field corrections (BK1286, BK1159, BK1279) changed the
 # booking fields only, so the log is brought into line with them: booking_number -> the difference
@@ -111,6 +162,8 @@ def _describe(spec: Dict) -> str:
     parts = []
     if spec.get("cancel_total") is not None:
         parts.append("cancel (guest did not stay; not in the register)")
+    if spec.get("special_rates"):
+        parts.append("special rate " + ", ".join(f"{c} {v['room_rent']:g}+{v['license_fee']:g}" for c, v in spec["special_rates"].items()))
     if spec.get("org_rate"):
         parts.append("bill at the Org rate")
     if spec.get("waive_penalty"):
@@ -129,7 +182,7 @@ def _describe(spec: Dict) -> str:
 
 def _plan_reconciliation(bk: Dict, spec: Dict, settings: Dict, room_maps: Dict) -> Dict:
     """One October-register correction for one booking. Never changes anything."""
-    item = {"booking_number": bk.get("booking_number"), "kind": "reconciliation", "label": "October register",
+    item = {"booking_number": bk.get("booking_number"), "kind": "reconciliation", "label": spec.get("label", "October register"),
             "description": _describe(spec), "status": "skipped", "reason": None, "before": {}, "after": {}}
     if spec.get("cancel_total") is not None:
         if bk.get("status") != "checked_out":
@@ -151,6 +204,13 @@ def _plan_reconciliation(bk: Dict, spec: Dict, settings: Dict, room_maps: Dict) 
     cand = copy.deepcopy(bk)
     after: Dict = {}
     changes_money = spec.get("total") is not None
+
+    if spec.get("special_rates"):
+        if bk.get("special_rates"):
+            item["reason"] = "a special rate is already set — not applied"
+            return item
+        cand["special_rates"] = spec["special_rates"]
+        after["special_rates"] = spec["special_rates"]
 
     if spec.get("org_rate"):
         mapping = copy.deepcopy(bk.get("room_guest_mapping") or [])
@@ -358,7 +418,7 @@ async def plan_corrections(db) -> List[Dict]:
     for number, spec in APPROVED_RECONCILIATIONS.items():
         bk = await db.bookings.find_one({"booking_number": number}, {"_id": 0})
         if not bk:
-            plan.append({"booking_number": number, "kind": "reconciliation", "label": "October register",
+            plan.append({"booking_number": number, "kind": "reconciliation", "label": spec.get("label", "October register"),
                          "description": _describe(spec), "status": "skipped", "reason": "booking not found",
                          "before": {}, "after": {}})
             continue

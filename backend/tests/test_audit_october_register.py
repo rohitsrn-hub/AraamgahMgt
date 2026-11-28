@@ -154,7 +154,9 @@ def test_applying_twice_changes_nothing_the_second_time(api):
 def test_the_real_approved_list_covers_exactly_the_agreed_bookings():
     # (the fixture patched it; reload the module's own literal for this check)
     import importlib
-    real = importlib.reload(corrections_service).APPROVED_RECONCILIATIONS
+    mod = importlib.reload(corrections_service)
+    sep = mod.SEPTEMBER_RECONCILIATIONS
+    real = {k: v for k, v in mod.APPROVED_RECONCILIATIONS.items() if k not in sep}   # October only
     assert "BK1293" in real
     assert sum(1 for v in real.values() if v.get("extra_bed")) == 2 and sum(1 for v in real.values() if v.get("extra_bed_top_up")) == 5
     assert real["BK1293"]["cancel_total"] == 21000.0
@@ -162,3 +164,26 @@ def test_the_real_approved_list_covers_exactly_the_agreed_bookings():
     assert {n for n, v in real.items() if v.get("waive_penalty")} == {"BK1138", "BK1184"}
     assert {n for n, v in real.items() if v.get("set_payments")} == {"BK1159", "BK1279", "BK1286"}
     assert "BK1226" not in real and "BK1031" not in real
+
+
+def test_the_september_list_matches_the_accountants_sheet():
+    import importlib
+    sep = importlib.reload(corrections_service).SEPTEMBER_RECONCILIATIONS
+    assert sum(1 for v in sep.values() if v.get("special_rates")) == 9           # the bulk booking
+    assert sum(1 for v in sep.values() if v.get("org_rate")) == 21               # 20 Non-Org bookings + BK0791
+    assert {n for n, v in sep.items() if v.get("waive_penalty")} == {"BK0791", "BK0802"}
+    assert sum(1 for v in sep.values() if v.get("extra_bed")) == 8
+    assert "BK1049" not in sep and "BK0788" not in sep                          # waiting for the owner
+    assert all(v["label"] == "September register" for v in sep.values())
+
+
+def test_a_special_rate_correction_reprices_to_the_bulk_rate(api):
+    corrections_service.APPROVED_RECONCILIATIONS["BKG"] = {"label": "September register", "total": 800.0,
+        "special_rates": {"Cat I": {"room_rent": 390.0, "license_fee": 10.0}}}
+    api.seed("bookings", [out(id="g", booking_number="BKG", total_amount=1400.0, room_rent_total=1340.0,
+                              license_fee_total=60.0, final_payment=600.0, balance_amount=400.0)])
+    plan = {p["booking_number"]: p for p in api.client.get("/api/admin/corrections").json()["preview"]}
+    assert plan["BKG"]["status"] == "ready" and plan["BKG"]["label"] == "September register", plan["BKG"]["reason"]
+    api.client.post("/api/admin/corrections/apply")
+    assert reported_total(api, "g")["total_amount"] == 800
+    assert api.find_one("bookings", {"id": "g"})["balance_amount"] == -200     # paid 1,000 against 800: shown, not hidden

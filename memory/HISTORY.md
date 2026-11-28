@@ -5,6 +5,16 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-11-28 — September reconciled against the accountant's sheet; special rates built (branch: claude/qa-audit-fixes)
+App ₹2,50,150 vs accountant ₹2,29,700 (+₹20,450), fully traced: bulk booking at special
+rates +₹9,600 and its beds +₹2,700 (owner to confirm the beds), Non-Org vs Org +₹7,500 (20
+bookings), unwaived penalties +₹2,200 (BK0791, BK0802), Org room chosen differently +₹700
+(BK1049, BK0788; owner to check register), beds never entered −₹2,250 (8 bookings). Owner
+approved: (A) admin "special rate" per booking, used by every bill/report; (B) September
+corrections (37 bookings, Preview/Apply/Undo, nothing changes until Apply); (C) Non-Org
+confirmation when a booking is saved. October accountant sheet: six arithmetic slips (−₹200
+net) reported to owner; the app was right. Advance gap ₹200 in September not yet traced.
+
 ## 2026-11-20 — OCTOBER 2026 CLOSED: ₹2,42,275 (branch: claude/qa-audit-fixes)
 Final audit check after all corrections: four reports agree at ₹2,42,275 (358
 room-days, 133 bookings); reported = billed for all 133 October check-outs

@@ -677,8 +677,55 @@ export default function Bookings() {
     await executeBooking();
   };
 
+  // Administrator: a negotiated per-night rate for this booking (e.g. a bulk booking). The server
+  // re-prices the booking; every bill and report then uses it.
+  const handleSpecialRate = async (booking) => {
+    const cur = booking.special_rates || {};
+    const fmt = (c) => (cur[c] ? `${cur[c].room_rent}+${cur[c].license_fee}` : "");
+    const input = window.prompt(
+      `Special rate for ${booking.booking_number}, per room per night, as room rent + licence fee.\n` +
+      "Format: Cat I, Cat II   e.g.  470+30, 385+15   (leave a category empty to use the normal rate).\n" +
+      "Clear everything to remove the special rate.",
+      [fmt("Cat I"), fmt("Cat II")].filter(Boolean).length ? `${fmt("Cat I")}, ${fmt("Cat II")}` : ""
+    );
+    if (input === null) return;
+    const parts = input.split(",").map((x) => x.trim());
+    const body = {};
+    const parse = (txt, key) => {
+      if (!txt) return true;
+      const m = txt.match(/^(\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)$/);
+      if (!m) return false;
+      body[`${key}_room_rent`] = Number(m[1]);
+      body[`${key}_license_fee`] = Number(m[2]);
+      return true;
+    };
+    if (!parse(parts[0], "cat_i") || !parse(parts[1], "cat_ii")) {
+      toast.error("Use the form  rent+licence, rent+licence  e.g. 470+30, 385+15");
+      return;
+    }
+    if (Object.keys(body).length) {
+      const reason = window.prompt("Reason for the special rate (e.g. bulk booking, 17 JAT group):", booking.special_rate_reason || "");
+      if (reason === null) return;
+      body.reason = reason;
+    }
+    try {
+      const res = await axios.post(`${API}/bookings/${booking.id}/special-rate`, body);
+      toast.success(`${booking.booking_number}: total is now ${fmtINR(res.data.total_amount, 0)}`);
+      fetchData();
+    } catch (error) {
+      const d = error.response?.data?.detail;
+      toast.error((d && typeof d === "object" ? d.message : d) || "Could not set the special rate");
+    }
+  };
+
   const executeBooking = async () => {
     const formData = pendingBookingData || bookingForm;
+    // Most month-end disputes were Org guests saved as Non-Org at booking (billed ₹100-200 a
+    // night more). Make staff confirm.
+    if (!formData.is_org && !window.confirm(
+      "This booking is being saved as NON-ORG (Non-Org rates apply).\n\n" +
+      "Press OK only if the guest is NOT an Organization member. If the guest is Org, press Cancel and tick Organization."
+    )) return;
     
     try {
       // Format phone number with +91 prefix if provided
@@ -919,7 +966,10 @@ export default function Bookings() {
     let roomChargesTotal = 0;
     const roomChargesBreakdown = roomGuestMapping.map(room => {
       const isOrgRoom = room.charge_category !== "Non-Org";
-      const roomRate = getRoomRate(settings, effectiveCheckIn, isOrgRoom, room.room_category);
+      const special = (selectedBooking.special_rates || {})[room.room_category];
+      const roomRate = special
+        ? { rent: special.room_rent, licenseFee: special.license_fee }
+        : getRoomRate(settings, effectiveCheckIn, isOrgRoom, room.room_category);
       const ratePerNight = roomRate.rent + roomRate.licenseFee;
       const roomNights = nightsForRoom(room.room_number);
       const roomTotal = ratePerNight * roomNights;
@@ -2143,6 +2193,15 @@ export default function Bookings() {
                       <td>{format(parseISO(booking.check_out_date), "dd MMM yyyy")}</td>
                       <td>
                         <span className="font-medium">{fmtINR(booking.total_amount, 0)}</span>
+                        {booking.special_rates && (
+                          <span className="text-xs block text-purple-700" title={booking.special_rate_reason || ""}>Special rate</span>
+                        )}
+                        {user?.role === "admin" && booking.status !== "cancelled" && (
+                          <button type="button" onClick={() => handleSpecialRate(booking)}
+                            className="text-xs text-purple-600 underline block" data-testid={`special-rate-${booking.id}`}>
+                            {booking.special_rates ? "Change rate" : "Set special rate"}
+                          </button>
+                        )}
                         {booking.balance_amount > 0 && (
                           <span className="text-xs text-amber-600 block">Due: {fmtINR(booking.balance_amount, 0)}</span>
                         )}

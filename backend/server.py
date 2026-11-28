@@ -2276,6 +2276,62 @@ async def list_overdue_checkouts(current_user: dict = Depends(require_staff_or_a
     return {"as_of": today, "count": len(result), "bookings": result}
 
 
+class SpecialRateRequest(BaseModel):
+    # Per-night room rent and licence fee for each room category this booking uses.
+    # Leave both categories empty (null) to remove the special rate.
+    cat_i_room_rent: Optional[float] = None
+    cat_i_license_fee: Optional[float] = None
+    cat_ii_room_rent: Optional[float] = None
+    cat_ii_license_fee: Optional[float] = None
+    reason: str = ""
+
+
+@api_router.post("/bookings/{booking_id}/special-rate")
+async def set_special_rate(booking_id: str, request: SpecialRateRequest, current_user: dict = Depends(require_admin_role)):
+    """Administrator sets (or removes) a negotiated per-night rate on one booking, e.g. a bulk
+    booking (owner, Nov 2026). Every bill and report then uses it via report_calc. The booking's
+    stored total and balance are re-priced; previous values go in the booking's amendment log."""
+    booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    if booking.get("status") == BookingStatus.CANCELLED.value:
+        raise HTTPException(status_code=400, detail="Booking is cancelled")
+    rates = {}
+    for cat, rent, lf in (("Cat I", request.cat_i_room_rent, request.cat_i_license_fee),
+                          ("Cat II", request.cat_ii_room_rent, request.cat_ii_license_fee)):
+        if rent is None and lf is None:
+            continue
+        if rent is None or lf is None or rent < 0 or lf < 0:
+            raise HTTPException(status_code=400, detail=f"{cat}: give both room rent and licence fee (0 or more)")
+        rates[cat] = {"room_rent": round(rent, 2), "license_fee": round(lf, 2)}
+    reason = (request.reason or "").strip()
+    if rates and not reason:
+        raise HTTPException(status_code=400, detail="Give the reason for the special rate (e.g. bulk booking)")
+
+    settings = await db.app_settings.find_one({}, {"_id": 0}) or {}
+    room_maps = build_room_maps(await db.rooms.find({}, {"_id": 0}).to_list(500))
+    priced = {**booking, "special_rates": rates or None}
+    if booking.get("status") == BookingStatus.CHECKED_OUT.value:
+        # Closed bill: the engine's whole-stay figure (honours early/late check-out and beds).
+        total = booking_financials(priced, settings, date_type(2000, 1, 1), date_type(2100, 1, 1), room_maps)["total_amount"]
+        charges = {"room_rent": None, "license_fee": None}
+    else:
+        charges = stay_charges(priced, settings, room_maps)
+        total = charges["total"]
+    paid = (booking.get("advance_paid", 0) or 0) + (booking.get("final_payment", 0) or 0)
+    now = datetime.now(timezone.utc).isoformat()
+    update = {"special_rates": rates or None, "special_rate_reason": reason or None,
+              "special_rate_set_by": current_user.get("username") or current_user.get("id"),
+              "total_amount": round(total, 2), "balance_amount": round(total - paid, 2), "updated_at": now}
+    if charges["room_rent"] is not None:
+        update.update(room_rent_total=charges["room_rent"], license_fee_total=charges["license_fee"])
+    log = {"amended_at": now, "source": "special_rate", "by": update["special_rate_set_by"], "reason": reason or "special rate removed",
+           "changes": [f"special_rates: {booking.get('special_rates')} -> {rates or None}",
+                       f"total_amount: {booking.get('total_amount')} -> {update['total_amount']}"]}
+    await db.bookings.update_one({"id": booking_id}, {"$set": update, "$push": {"amendment_log": log}})
+    return await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+
+
 @api_router.get("/bookings/{booking_id}")
 async def get_booking(booking_id: str, current_user: dict = Depends(get_current_user_with_db)):
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})

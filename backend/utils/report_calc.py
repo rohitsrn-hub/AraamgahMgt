@@ -236,6 +236,18 @@ def rate_components(settings: dict, is_org: bool, category: str, check_in_date):
     )
 
 
+def booking_room_rate(bk: dict, settings: dict, is_org: bool, category: str):
+    """(room_rent, license_fee) per night for one room of THIS booking: a special
+    (negotiated) rate set on the booking by an administrator wins over the normal
+    rate card (owner, Nov 2026: bulk bookings are given special rates). Shape:
+    bk["special_rates"] = {"Cat I": {"room_rent": 470, "license_fee": 30}, ...};
+    a category not listed uses the normal rate."""
+    sr = (bk.get("special_rates") or {}).get(category)
+    if sr:
+        return float(sr.get("room_rent") or 0), float(sr.get("license_fee") or 0)
+    return rate_components(settings, is_org, category, bk.get("check_in_date"))
+
+
 def _room_charge_categories(bk: dict) -> dict:
     """{room_number: charge_category} for any room with an explicit per-room
     billing override in room_guest_mapping. A room can be billed at the
@@ -350,7 +362,7 @@ def booking_financials(bk: dict, settings: dict, period_start: date, period_end:
             # Same per-room override rule as the non-segmented branch below.
             charge_category = charge_categories.get(rn)
             is_org_room = is_org if charge_category is None else (charge_category != "Non-Org")
-            rent, lf = rate_components(settings, is_org_room, cat, bk.get("check_in_date"))
+            rent, lf = booking_room_rate(bk, settings, is_org_room, cat)
             rooms_out.append({
                 "room_number": rn, "category": cat, "nights": rm_nights, "billed_nights": rm_billed,
                 "rate_per_night": rent + lf, "is_org": is_org_room,
@@ -364,7 +376,7 @@ def booking_financials(bk: dict, settings: dict, period_start: date, period_end:
         # or that charge would vanish from this period.
         if not rooms_out and checkout_extra_bed_charge > 0:
             for rn, cat in resolve_rooms(bk, room_maps)[:1]:
-                rent, lf = rate_components(settings, is_org, cat, bk.get("check_in_date"))
+                rent, lf = booking_room_rate(bk, settings, is_org, cat)
                 rooms_out.append({
                     "room_number": rn, "category": cat, "nights": 0, "billed_nights": 0,
                     "rate_per_night": rent + lf, "is_org": is_org,
@@ -380,7 +392,7 @@ def booking_financials(bk: dict, settings: dict, period_start: date, period_end:
             for rn, cat in resolve_rooms(bk, room_maps):
                 charge_category = charge_categories.get(rn)
                 is_org_room = is_org if charge_category is None else (charge_category != "Non-Org")
-                rent, lf = rate_components(settings, is_org_room, cat, bk.get("check_in_date"))
+                rent, lf = booking_room_rate(bk, settings, is_org_room, cat)
                 rooms_out.append({
                     "room_number": rn, "category": cat, "nights": nights, "billed_nights": billed_nights,
                     "rate_per_night": rent + lf, "is_org": is_org_room,

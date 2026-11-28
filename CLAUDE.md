@@ -60,6 +60,10 @@ Vercel site the same day. Never push half-done work.
 - **Two records of cash** exist: the booking's `advance_paid`/`final_payment` and the
   `payments` log (what Dashboard Net Revenue counts). Anything that changes one must
   change the other; the Audit check lists bookings where they differ (`cash_log_differs`).
+- **Special rate** (owner, Nov 2026): an administrator may set a negotiated per-night
+  rate on a booking (`POST /bookings/{id}/special-rate`, stored as `special_rates`
+  {category: {room_rent, license_fee}} + `special_rate_reason`). `report_calc.booking_room_rate`
+  applies it, so every bill and report follows. New bookings saved as Non-Org need a confirm.
 - The check-out screen shows the SERVER's bill (`GET /bookings/{id}/checkout-quote`,
   the same function `check_out` stores). Never re-add client-side bill maths.
 - The Reports page "Audit check" audits only the previous closed month, by design.
