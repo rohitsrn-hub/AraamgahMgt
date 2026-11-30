@@ -5,6 +5,12 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-11-30 — September corrections applied: app ₹2,32,650 vs accountant ₹2,29,700 (branch: claude/qa-audit-fixes)
+Difference +₹2,950 fully explained: group extra beds +₹2,700 and BK1049/BK0788 Org-room
+choice +₹700 (both waiting on owner), less BK1165's ₹450 bed, which by the check-out-month
+rule lands in October (check-out 1 Oct). So the CLOSED October figure moves ₹2,42,275 ->
+₹2,42,725 (expected; owner told). Room-days 351.
+
 ## 2026-11-28 — September reconciled against the accountant's sheet; special rates built (branch: claude/qa-audit-fixes)
 App ₹2,50,150 vs accountant ₹2,29,700 (+₹20,450), fully traced: bulk booking at special
 rates +₹9,600 and its beds +₹2,700 (owner to confirm the beds), Non-Org vs Org +₹7,500 (20
