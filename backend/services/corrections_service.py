@@ -53,6 +53,7 @@ APPROVED_REFUND_DUE_RESETS = {
 #   org_rate      bill every room at the Org rate (the register did; the app had Non-Org)
 #   waive_penalty bill the nights actually stayed instead of the full booked stay
 #   extra_bed     (beds, days) used, charged at check-out (the register had it; the app did not)
+#   remove_extra_bed  an extra-bed charge recorded in the app that was never charged (owner)
 #   extra_bed_top_up  the booking already has a bed charge but the register has more: raise the
 #                 bed days so the bill equals the register's amount
 #   set_payments  ((advance, final) in the app now, (advance, final) in the register): the booking's
@@ -95,14 +96,14 @@ _SEP = {"label": "September register"}
 SEPTEMBER_RECONCILIATIONS = {
     # bulk booking (sheet ser 84-95, bills 21531-21542): special rate, owner-confirmed
     "BK1105": {**_SEP, "special_rates": _BULK, "total": 4000.0},
-    "BK1106": {**_SEP, "special_rates": _BULK, "total": 2300.0},
-    "BK1107": {**_SEP, "special_rates": _BULK, "total": 3800.0},
-    "BK1108": {**_SEP, "special_rates": _BULK, "total": 1900.0},
-    "BK1109": {**_SEP, "special_rates": _BULK, "total": 2300.0},
+    "BK1106": {**_SEP, "remove_extra_bed": True, "total": 2000.0},   # special rate applied 30 Nov; beds not charged (owner 1 Dec)
+    "BK1107": {**_SEP, "remove_extra_bed": True, "total": 3200.0},   # special rate applied 30 Nov; beds not charged (owner 1 Dec)
+    "BK1108": {**_SEP, "remove_extra_bed": True, "total": 1600.0},   # special rate applied 30 Nov; beds not charged (owner 1 Dec)
+    "BK1109": {**_SEP, "remove_extra_bed": True, "total": 2000.0},   # special rate applied 30 Nov; beds not charged (owner 1 Dec)
     "BK1110": {**_SEP, "special_rates": _BULK, "total": 2000.0},
-    "BK1117": {**_SEP, "special_rates": _BULK, "total": 3800.0},
-    "BK1118": {**_SEP, "special_rates": _BULK, "total": 1900.0},
-    "BK1119": {**_SEP, "special_rates": _BULK, "total": 1900.0},
+    "BK1117": {**_SEP, "remove_extra_bed": True, "total": 3200.0},   # special rate applied 30 Nov; beds not charged (owner 1 Dec)
+    "BK1118": {**_SEP, "remove_extra_bed": True, "total": 1600.0},   # special rate applied 30 Nov; beds not charged (owner 1 Dec)
+    "BK1119": {**_SEP, "remove_extra_bed": True, "total": 1600.0},   # special rate applied 30 Nov; beds not charged (owner 1 Dec)
     # billed Non-Org in the app, Org on the sheet
     "BK0985": {**_SEP, "org_rate": True, "total": 3500.0},
     "BK1026": {**_SEP, "org_rate": True, "total": 600.0},
@@ -170,6 +171,8 @@ def _describe(spec: Dict) -> str:
         parts.append("waive the early-departure penalty")
     if spec.get("extra_bed"):
         parts.append(f"add extra bed {spec['extra_bed'][0]} x {spec['extra_bed'][1]} day(s)")
+    if spec.get("remove_extra_bed"):
+        parts.append("remove the extra-bed charge (not charged)")
     if spec.get("extra_bed_top_up"):
         parts.append("raise the extra-bed charge to the register's amount")
     if spec.get("set_payments"):
@@ -248,6 +251,13 @@ def _plan_reconciliation(bk: Dict, spec: Dict, settings: Dict, room_maps: Dict) 
         charge = round(beds * days * EXTRA_BED_RATE, 2)
         cand.update(extra_beds_checkout=beds, extra_bed_days=days, extra_bed_charge_checkout=charge)
         after.update(extra_beds_checkout=beds, extra_bed_days=days, extra_bed_charge_checkout=charge)
+
+    if spec.get("remove_extra_bed"):
+        if _num(bk.get("extra_bed_charge_checkout")) <= 0:
+            item["reason"] = "no extra-bed charge is recorded — nothing to remove"
+            return item
+        cand.update(extra_beds_checkout=0, extra_bed_days=0, extra_bed_charge_checkout=0.0)
+        after.update(extra_beds_checkout=0, extra_bed_days=0, extra_bed_charge_checkout=0.0)
 
     if spec.get("extra_bed_top_up"):
         old = _num(bk.get("extra_bed_charge_checkout"))

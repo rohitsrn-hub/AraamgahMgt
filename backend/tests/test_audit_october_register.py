@@ -169,7 +169,8 @@ def test_the_real_approved_list_covers_exactly_the_agreed_bookings():
 def test_the_september_list_matches_the_accountants_sheet():
     import importlib
     sep = importlib.reload(corrections_service).SEPTEMBER_RECONCILIATIONS
-    assert sum(1 for v in sep.values() if v.get("special_rates")) == 9           # the bulk booking
+    assert sum(1 for v in sep.values() if v.get("special_rates")) == 2           # bulk booking (other 7 applied 30 Nov)
+    assert sum(1 for v in sep.values() if v.get("remove_extra_bed")) == 7       # group beds were never charged
     assert sum(1 for v in sep.values() if v.get("org_rate")) == 21               # 20 Non-Org bookings + BK0791
     assert {n for n, v in sep.items() if v.get("waive_penalty")} == {"BK0791", "BK0802"}
     assert sum(1 for v in sep.values() if v.get("extra_bed")) == 8
@@ -187,3 +188,13 @@ def test_a_special_rate_correction_reprices_to_the_bulk_rate(api):
     api.client.post("/api/admin/corrections/apply")
     assert reported_total(api, "g")["total_amount"] == 800
     assert api.find_one("bookings", {"id": "g"})["balance_amount"] == -200     # paid 1,000 against 800: shown, not hidden
+
+
+def test_remove_an_extra_bed_that_was_never_charged(api):
+    corrections_service.APPROVED_RECONCILIATIONS["BKR"] = {"label": "September register", "remove_extra_bed": True, "total": 1000.0}
+    api.seed("bookings", [out(id="r", booking_number="BKR", extra_beds_checkout=1, extra_bed_days=2, extra_bed_charge_checkout=150.0,
+                              total_amount=1150.0, final_payment=600.0, balance_amount=150.0)])
+    api.client.post("/api/admin/corrections/apply")
+    b = api.find_one("bookings", {"id": "r"})
+    assert (b["extra_bed_charge_checkout"], b["total_amount"], b["balance_amount"]) == (0.0, 1000.0, 0.0)
+    assert reported_total(api, "r")["total_amount"] == 1000

@@ -5,6 +5,12 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-01 — Group extra beds removed (owner: not charged) (branch: claude/qa-audit-fixes)
+Correction ready to Apply: remove the ₹2,700 of extra beds on BK1106-1109, 1117-1119 (bulk
+booking). After Apply September should be ₹2,29,950 (accountant ₹2,29,700 + ₹700 BK1049/
+BK0788 pending − ₹450 BK1165 bed in October). Gave owner sheet serials: BK1049 ser 40-43,
+BK0788 ser 69-70, BK1170 ser 134 (sheet shows ₹600 advance; app has ₹400).
+
 ## 2026-11-30 — September corrections applied: app ₹2,32,650 vs accountant ₹2,29,700 (branch: claude/qa-audit-fixes)
 Difference +₹2,950 fully explained: group extra beds +₹2,700 and BK1049/BK0788 Org-room
 choice +₹700 (both waiting on owner), less BK1165's ₹450 bed, which by the check-out-month
