@@ -5,6 +5,12 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-02 — User handbook in the app menu (branch: claude/qa-audit-fixes)
+New "Handbook" menu item for every user: 16 sections (getting started, dashboard, booking,
+check-in, during the stay, check-out & billing rules, cancellations, rooms, reports, daily cash,
+month end, administrator tools, backups, toiletry/feedback, golden rules, problems), clickable
+contents, search, who-can-do-it labels. Owner confirmed daily cash close now works.
+
 ## 2026-12-02 — Daily cash close: hardened (branch: claude/qa-audit-fixes)
 Owner reported "could not close the day". Not reproducible from the code with normal data; the
 endpoint now copes with untidy old payment records (missing mode/booking number, amount stored

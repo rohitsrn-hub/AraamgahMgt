@@ -90,6 +90,9 @@ Vercel site the same day. Never push half-done work.
   check-in made by mistake is undone by an administrator deleting the
   booking). Renaming a room or changing its category/floor is admin-only.
 
+- **User handbook** (`frontend/src/pages/Handbook.jsx`, menu "Handbook", every role): when a
+  rule above changes, update the handbook in the same commit.
+
 ## Hard data rules
 - NEVER store or digitize: military rank, Army/service number, unit, or any
   service data. These are paper-only by policy (see the Org Data Form PDF).

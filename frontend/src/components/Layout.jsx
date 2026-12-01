@@ -14,7 +14,8 @@ import {
   Database,
   SignOut,
   UserCircle,
-  UsersThree
+  UsersThree,
+  BookOpen
 } from "@phosphor-icons/react";
 import { useState, useEffect } from "react";
 import axios from "axios";
@@ -61,6 +62,9 @@ export default function Layout({ settings }) {
       );
     }
     
+    // The user handbook, for every user.
+    allNavItems.push({ path: "/app/handbook", icon: BookOpen, label: "Handbook" });
+
     setNavItems(allNavItems);
   }, [user]);
 
