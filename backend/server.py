@@ -4046,17 +4046,22 @@ async def _daily_cash(day: str) -> dict:
     by_mode: Dict[str, float] = {}
     lines = []
     for r in rows:
-        mode = (r.get("payment_mode") or "not recorded").lower()
-        by_mode[mode] = round(by_mode.get(mode, 0.0) + float(r.get("amount") or 0), 2)
+        mode = str(r.get("payment_mode") or "not recorded").lower()
+        try:
+            amount = float(r.get("amount") or 0)
+        except (TypeError, ValueError):
+            amount = 0.0
+        by_mode[mode] = round(by_mode.get(mode, 0.0) + amount, 2)
         lines.append({"booking_number": r.get("booking_number"), "type": r.get("payment_type"), "mode": mode,
-                      "amount": r.get("amount"), "at": r.get("created_at"), "correction": bool(r.get("correction"))})
+                      "amount": amount, "at": str(r.get("created_at")), "correction": bool(r.get("correction"))})
     # Money handed back at check-out (negative final payment) has no payments-log row.
     handed = await db.bookings.find({"actual_check_out": {"$gte": lo, "$lt": hi}, "final_payment": {"$lt": 0}},
                                     {"_id": 0, "booking_number": 1, "final_payment": 1, "payment_mode": 1}).to_list(500)
     for b in handed:
-        mode = (b.get("payment_mode") or "not recorded").lower()
-        by_mode[mode] = round(by_mode.get(mode, 0.0) + b["final_payment"], 2)
-        lines.append({"booking_number": b["booking_number"], "type": "handed back", "mode": mode, "amount": b["final_payment"]})
+        mode = str(b.get("payment_mode") or "not recorded").lower()
+        by_mode[mode] = round(by_mode.get(mode, 0.0) + float(b.get("final_payment") or 0), 2)
+        lines.append({"booking_number": b.get("booking_number"), "type": "handed back", "mode": mode,
+                      "amount": float(b.get("final_payment") or 0)})
     closes = await db.daily_closes.find({"date": day}, {"_id": 0}).sort("closed_at", 1).to_list(50)
     return {"date": day, "by_mode": by_mode, "total": round(sum(by_mode.values()), 2), "lines": lines,
             "closes": closes}

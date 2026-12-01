@@ -5,6 +5,11 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-02 — Daily cash close: hardened (branch: claude/qa-audit-fixes)
+Owner reported "could not close the day". Not reproducible from the code with normal data; the
+endpoint now copes with untidy old payment records (missing mode/booking number, amount stored
+as text) and the screen shows the exact error (status + server message) if it fails again.
+
 ## 2026-12-01 — Bill numbers, daily cash close, explicit Org-card answer (branch: claude/qa-audit-fixes)
 App issues sequential bill numbers at check-out (admin sets the first, e.g. to continue the
 paper book; never reused; printed on the receipt; Audit check lists gaps/duplicates). Reports

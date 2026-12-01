@@ -64,3 +64,18 @@ def test_org_check_in_needs_an_answer_for_every_family_members_card(api):
     assert r.status_code == 400 and "Org card seen" in r.json()["detail"]
     mapping[0]["family_members"][0]["has_org_card"] = True
     assert api.client.post("/api/bookings/check-in", json={"booking_id": "b1", "staff_id": "s1", "room_guest_mapping": mapping}).status_code == 200
+
+
+def test_daily_cash_copes_with_old_or_untidy_payment_records(api):
+    api.seed("payments", [
+        {"id": "a", "booking_number": "BK1", "amount": "600", "payment_type": "final", "payment_mode": None,
+         "created_at": "2026-12-02T05:00:00+00:00"},
+        {"id": "b", "booking_number": "BK2", "amount": 400, "payment_type": "advance", "payment_mode": "Cash",
+         "created_at": "2026-12-02T06:00:00+00:00"},
+    ])
+    api.seed("bookings", [{"id": "x", "final_payment": -50, "actual_check_out": "2026-12-02T06:00:00+00:00"}])
+    r = api.client.get("/api/reports/daily-cash", params={"day": "2026-12-02"})
+    assert r.status_code == 200
+    assert r.json()["by_mode"] == {"not recorded": 550.0, "cash": 400.0}
+    r = api.client.post("/api/reports/daily-cash/close", json={"day": "2026-12-02", "counted": {"cash": 400, "not recorded": 550}})
+    assert r.status_code == 200 and r.json()["differences"] == {}

@@ -51,13 +51,20 @@ export default function ReportsPage({ settings }) {
   const [cash, setCash] = useState(null);
   const loadCash = async () => {
     try { setCash((await axios.get(`${API}/reports/daily-cash`, { params: { day: cashDay } })).data); }
-    catch (e) { toast.error("Could not load the day's payments"); }
+    catch (e) { toast.error(`Could not load the day's payments (${errText(e)})`); }
+  };
+  // Say exactly what went wrong, so a failure can be traced (status code + server message).
+  const errText = (e) => {
+    const d = e.response?.data?.detail;
+    const msg = d && typeof d === "object" ? d.message : d;
+    return e.response ? `error ${e.response.status}${msg ? `: ${msg}` : ""}` : "no answer from the server — check the connection";
   };
   const closeCashDay = async () => {
     const modes = Array.from(new Set([...Object.keys(cash.by_mode), "cash", "upi"]));
     const counted = {};
     for (const m of modes) {
-      const v = window.prompt(`Counted / on the statement for ${m.toUpperCase()} on ${cashDay} (app says ${fmtINR(cash.by_mode[m] || 0, 0)}):`, String(cash.by_mode[m] || 0));
+      const label = m === "not recorded" ? "payments with NO MODE recorded" : m.toUpperCase();
+      const v = window.prompt(`Amount actually counted / on the statement for ${label} on ${cashDay} (app says ${fmtINR(cash.by_mode[m] || 0, 0)}):`, String(cash.by_mode[m] || 0));
       if (v === null) return;
       counted[m] = parseFloat(v) || 0;
     }
@@ -67,11 +74,16 @@ export default function ReportsPage({ settings }) {
       toast.success("Day closed: the count matches the app.");
     } catch (e) {
       const d = e.response?.data?.detail;
-      if (d?.code !== "difference_needs_note") { toast.error((d && d.message) || d || "Could not close the day"); return; }
+      if (d?.code !== "difference_needs_note") { toast.error(`Could not close the day (${errText(e)})`); return; }
       const note = window.prompt(`${d.message}\n\nReason (kept with the day's close):`);
-      if (!note) return;
-      await send(note);
-      toast.warning("Day closed with a difference; the reason is recorded.");
+      if (!note || !note.trim()) { toast.error("Not closed: a reason is needed when the count differs."); return; }
+      try {
+        await send(note.trim());
+        toast.warning("Day closed with a difference; the reason is recorded.");
+      } catch (e2) {
+        toast.error(`Could not close the day (${errText(e2)})`);
+        return;
+      }
     }
     loadCash();
   };
