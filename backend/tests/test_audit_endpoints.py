@@ -907,3 +907,32 @@ def test_paying_exactly_the_balance_needs_no_confirmation(api):
     r = api.client.post("/api/bookings/check-out", json={"booking_id": "b1", "staff_id": "s1",
                                                           "actual_checkout_date": "2026-05-12", "final_payment": 600})
     assert r.status_code == 200 and "payment_difference" not in r.json()["booking"]
+
+
+# ====================================================================
+# Extra beds are recorded night by night at check-out (owner, Dec 2026)
+# ====================================================================
+
+def test_checkout_records_the_bed_nights_and_each_counts_in_its_own_month(api):
+    api.seed("bookings", [booking(check_in_date="2026-05-30", check_out_date="2026-06-02")])
+    checkin(api)
+    q = api.client.get("/api/bookings/b1/checkout-quote", params={"actual_checkout_date": "2026-06-02",
+                                                                 "extra_beds": 1, "extra_bed_days": 2}).json()
+    assert q["extra_bed_nights"] == [{"date": "2026-05-31", "beds": 1}, {"date": "2026-06-01", "beds": 1}]   # default: last nights
+    out = checkout(api, actual_checkout_date="2026-06-02", extra_beds_checkout=1, extra_bed_days=2, extra_bed_from="2026-05-30")
+    assert out["extra_bed_nights"] == [{"date": "2026-05-30", "beds": 1}, {"date": "2026-05-31", "beds": 1}]
+    bk = api.find_one("bookings", {"id": "b1"})
+    maps = build_room_maps(api.find("rooms"))
+    s = api.find_one("app_settings", {})
+    assert booking_financials(bk, s, date(2026, 5, 1), date(2026, 5, 31), maps)["extra_bed_charge"] == 150
+    assert booking_financials(bk, s, date(2026, 6, 1), date(2026, 6, 30), maps)["extra_bed_charge"] == 0
+
+
+def test_bed_nights_must_fall_inside_the_stay(api):
+    api.seed("bookings", [booking()])                         # 10-12 May: 2 nights
+    checkin(api)
+    base = {"booking_id": "b1", "staff_id": "s1", "actual_checkout_date": "2026-05-12", "extra_beds_checkout": 1,
+            "confirm_payment_difference": True, "payment_difference_reason": "x"}
+    assert api.client.post("/api/bookings/check-out", json={**base, "extra_bed_days": 3}).status_code == 400
+    assert api.client.post("/api/bookings/check-out", json={**base, "extra_bed_days": 1, "extra_bed_from": "2026-05-12"}).status_code == 400
+    assert api.find_one("bookings", {"id": "b1"})["status"] == "checked_in"

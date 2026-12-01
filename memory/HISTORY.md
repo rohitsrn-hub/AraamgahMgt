@@ -5,6 +5,13 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-01 — Extra beds counted night by night (branch: claude/qa-audit-fixes)
+Owner approved. Each bed-night counts in the month of that night (a 1st-of-month check-out
+puts its beds in the old month; a stay to the 2nd splits). Check-out records the nights
+(default last N, editable "first night with the bed"); server refuses bed nights outside the
+stay. Older bookings: last N nights. Effect: BK1165 ₹450 back to September; Oct 1-Nov
+check-outs' ₹450 back to October (October stays ₹2,42,725 = register + BK1031's ₹75).
+
 ## 2026-12-01 — BK1049/BK0788 per accountant, BK1170 advance ₹600; advance no longer overwritten (branch: claude/qa-audit-fixes)
 Corrections ready to Apply: BK1049 (₹12,000) and BK0788 (₹4,200) bill the Org rate on a Cat II
 room as the accountant's sheet; BK1170 advance ₹400 -> ₹600 (+ payments log +₹200).

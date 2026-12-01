@@ -428,10 +428,12 @@ class TestExtraBedAddedAtCheckout:
     added AT CHECKOUT (extra_beds_checkout/extra_bed_days, settled as
     extra_bed_charge_checkout) is real, collected money that report_calc had
     never read at all — separate from extra_beds, which is set at booking
-    time. It has no stored date range, so it's counted entirely in whichever
-    period contains the actual checkout date."""
+    time. Each bed-night counts in the month of that night (owner, Dec 2026):
+    the nights recorded at check-out, else the last extra_bed_days nights."""
 
-    def test_checkout_extra_bed_counted_in_the_checkout_month(self):
+    def test_checkout_extra_bed_counted_in_the_month_of_its_night(self):
+        # Owner, Dec 2026: a bed-night counts in the month of that night. This stay's only night
+        # is 31 July (checked out 1 Aug), so the bed is July's money, not August's.
         bk = booking(
             check_in_date="2026-07-31", check_out_date="2026-08-03",
             actual_checkout_date="2026-08-01", charge_reason="early_checkout_not_informed",
@@ -440,8 +442,8 @@ class TestExtraBedAddedAtCheckout:
         )
         july = booking_financials(bk, SETTINGS, date(2026, 7, 1), date(2026, 7, 31), ROOM_MAPS)
         august = booking_financials(bk, SETTINGS, date(2026, 8, 1), date(2026, 8, 31), ROOM_MAPS)
-        assert july["extra_bed_charge"] == 0.0
-        assert august["extra_bed_charge"] == 75.0
+        assert july["extra_bed_charge"] == 75.0
+        assert august["extra_bed_charge"] == 0.0
         assert july["total_amount"] + august["total_amount"] == (470 + 30) * 2 * 3 + 75
 
     def test_absent_for_a_booking_still_in_progress(self):
@@ -473,11 +475,26 @@ class TestExtraBedAddedAtCheckout:
         assert may_fin["extra_bed_charge"] == 0.0
         assert may_fin["rooms"] == []
 
+        # Checked out 1 May: its last night is 30 April, so the bed is April's (owner, Dec 2026).
         bk_boundary = booking(
             check_in_date="2026-04-25", check_out_date="2026-04-30",
             actual_checkout_date="2026-05-01", extra_beds=0,
             extra_bed_charge_checkout=150,
         )
-        may_boundary_fin = booking_financials(bk_boundary, SETTINGS, MAY_START, MAY_END, ROOM_MAPS)
-        assert may_boundary_fin["extra_bed_charge"] == 150.0
-        assert may_boundary_fin["rooms"] != []
+        assert booking_financials(bk_boundary, SETTINGS, MAY_START, MAY_END, ROOM_MAPS)["extra_bed_charge"] == 0.0
+        april = booking_financials(bk_boundary, SETTINGS, date(2026, 4, 1), date(2026, 4, 30), ROOM_MAPS)
+        assert april["extra_bed_charge"] == 150.0 and april["rooms"] != []
+
+    def test_bed_nights_split_across_a_month_end_night_by_night(self):
+        # 30 Apr - 2 May, 1 bed for both nights: the night of 30 Apr is April's, 1 May is May's.
+        bk = booking(check_in_date="2026-04-30", check_out_date="2026-05-02", actual_checkout_date="2026-05-02",
+                     extra_beds_checkout=1, extra_bed_days=2, extra_bed_charge_checkout=150)
+        assert booking_financials(bk, SETTINGS, date(2026, 4, 1), date(2026, 4, 30), ROOM_MAPS)["extra_bed_charge"] == 75
+        assert booking_financials(bk, SETTINGS, MAY_START, MAY_END, ROOM_MAPS)["extra_bed_charge"] == 75
+
+    def test_recorded_bed_nights_are_used_as_recorded(self):
+        bk = booking(check_in_date="2026-04-29", check_out_date="2026-05-03", actual_checkout_date="2026-05-03",
+                     extra_bed_charge_checkout=225,
+                     extra_bed_nights=[{"date": "2026-04-29", "beds": 2}, {"date": "2026-05-02", "beds": 1}])
+        assert booking_financials(bk, SETTINGS, date(2026, 4, 1), date(2026, 4, 30), ROOM_MAPS)["extra_bed_charge"] == 150
+        assert booking_financials(bk, SETTINGS, MAY_START, MAY_END, ROOM_MAPS)["extra_bed_charge"] == 75

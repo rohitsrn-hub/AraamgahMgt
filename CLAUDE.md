@@ -43,8 +43,10 @@ Vercel site the same day. Never push half-done work.
 ## Billing rulings (owner, Nov 2026 — not open questions)
 - **Extra beds** are charged ONLY at check-out: beds used x exact days used x
   Rs 75. A bed noted at check-in is information and is never billed or
-  counted as revenue. (`booking_financials` counts only
-  `extra_bed_charge_checkout`, in the month of the actual check-out.)
+  counted as revenue. Each bed-NIGHT counts in the month of that night, like a
+  room night (owner, Dec 2026): check-out records `extra_bed_nights` [{date, beds}]
+  (default the last N nights; `extra_bed_from` sets the first); older bookings use
+  the last `extra_bed_days` nights (`report_calc.extra_bed_night_amounts`).
 - **Late check-out** is billed for the nights actually stayed, to the check-out
   date entered. A check-out 2+ nights after the booked date is refused
   until the user confirms (`confirm_late`), and the Bookings page lists guests still

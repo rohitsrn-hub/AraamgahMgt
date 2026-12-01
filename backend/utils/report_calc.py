@@ -236,6 +236,44 @@ def rate_components(settings: dict, is_org: bool, category: str, check_in_date):
     )
 
 
+def extra_bed_night_amounts(bk: dict) -> list:
+    """[(night_date, amount)] for the extra-bed charge settled at check-out, so each bed-night
+    counts in the month of THAT night, exactly like a room night (owner, Dec 2026). A stay that
+    checks out on the 1st puts all its bed-nights in the old month; a stay running to the 2nd
+    puts the night of the 1st in the new month.
+
+    The nights are the ones recorded at check-out (extra_bed_nights: [{date, beds}]); for older
+    bookings without them, the LAST `extra_bed_days` nights of the actual stay. The amounts always
+    add up exactly to the stored extra_bed_charge_checkout (any difference is put on the last
+    bed-night), so the money is never changed, only dated."""
+    charge = float(bk.get("extra_bed_charge_checkout") or 0)
+    if bk.get("status") != "checked_out" or charge == 0:
+        return []
+    checkin, checkout = effective_stay(bk)
+    out = []
+    recorded = bk.get("extra_bed_nights") or []
+    if recorded:
+        for e in recorded:
+            d = _parse_date(e.get("date"))
+            if d:
+                out.append((d, int(e.get("beds") or 0) * EXTRA_BED_RATE))
+    elif checkin and checkout and checkout > checkin:
+        beds = int(bk.get("extra_beds_checkout") or 0)
+        days = min(int(bk.get("extra_bed_days") or 0), (checkout - checkin).days)
+        out = [(checkout - timedelta(days=i), beds * EXTRA_BED_RATE) for i in range(days, 0, -1)] if beds > 0 else []
+    rest = round(charge - sum(a for _, a in out), 2)
+    if rest:
+        if out:
+            anchor = max(d for d, _ in out)
+        elif checkin and checkout and checkout > checkin:
+            anchor = checkout - timedelta(days=1)
+        else:
+            anchor = checkout or checkin
+        if anchor:
+            out.append((anchor, rest))
+    return out
+
+
 def booking_room_rate(bk: dict, settings: dict, is_org: bool, category: str):
     """(room_rent, license_fee) per night for one room of THIS booking: a special
     (negotiated) rate set on the booking by an administrator wins over the normal
@@ -342,15 +380,8 @@ def booking_financials(bk: dict, settings: dict, period_start: date, period_end:
     billed_nights = billing_nights_in_period(bk, period_start, period_end)
     charge_categories = _room_charge_categories(bk)
 
-    # Extra beds are settled at check-out as one flat amount (beds x days
-    # used x rate) with no stored date range — the only date it's really tied
-    # to is the actual checkout, so it counts entirely in whichever period
-    # contains that date.
-    checkout_extra_bed_charge = 0.0
-    if bk.get("status") == "checked_out":
-        actual_checkout = _parse_date(bk.get("actual_checkout_date"))
-        if actual_checkout and period_start <= actual_checkout <= period_end:
-            checkout_extra_bed_charge = bk.get("extra_bed_charge_checkout", 0) or 0
+    # Each bed-night counts in the month of that night (see extra_bed_night_amounts).
+    checkout_extra_bed_charge = round(sum(a for d, a in extra_bed_night_amounts(bk) if period_start <= d <= period_end), 2)
 
     rooms_out = []
     room_rent_total = 0.0

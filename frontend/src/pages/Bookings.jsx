@@ -1257,6 +1257,7 @@ export default function Bookings() {
         notes: form.notes,
         extra_beds_checkout: form.extra_beds_checkout || 0,
         extra_bed_days: form.extra_bed_days || 0,
+        extra_bed_from: form.extra_bed_from || undefined,
         actual_checkout_date: form.actual_checkout_date || istTodayStr(),
         confirm_late: !!form.confirm_late,
         confirm_payment_difference: !!form.payment_difference_reason,
@@ -1492,7 +1493,7 @@ export default function Bookings() {
   const openCheckOutDialog = (booking, defaultDate) => {
     setSelectedBooking(booking);
     const overdue = booking?.check_out_date && booking.check_out_date < istTodayStr();
-    setActionForm(prev => ({ ...prev, waive_penalty: false, actual_checkout_date: defaultDate || (overdue ? booking.check_out_date : undefined) }));
+    setActionForm(prev => ({ ...prev, waive_penalty: false, extra_bed_from: "", actual_checkout_date: defaultDate || (overdue ? booking.check_out_date : undefined) }));
     setShowCheckOut(true);
   };
 
@@ -1515,6 +1516,7 @@ export default function Bookings() {
             extra_beds: actionForm.extra_beds_checkout || 0,
             extra_bed_days: actionForm.extra_bed_days || 0,
             waive_penalty: user?.role === "admin" && !!actionForm.waive_penalty,
+            extra_bed_from: actionForm.extra_bed_from || undefined,
           },
         });
         if (!cancelled) setCheckoutQuote(res.data);
@@ -1530,7 +1532,7 @@ export default function Bookings() {
     }, 250);
     return () => { cancelled = true; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showCheckOut, selectedBooking?.id, checkoutDate, actionForm.extra_beds_checkout, actionForm.extra_bed_days, actionForm.waive_penalty]);
+  }, [showCheckOut, selectedBooking?.id, checkoutDate, actionForm.extra_beds_checkout, actionForm.extra_bed_days, actionForm.waive_penalty, actionForm.extra_bed_from]);
 
   // Nights between check-in and the check-out date entered (caps "days used" for extra beds).
   const checkoutStayNights = () => Math.max(
@@ -3523,6 +3525,21 @@ export default function Bookings() {
                       <span className="font-semibold text-blue-700">
                         {actionForm.extra_beds_checkout} beds × {actionForm.extra_bed_days} days × ₹75 = {fmtINR(actionForm.extra_beds_checkout * actionForm.extra_bed_days * 75, 0)}
                       </span>
+                    </div>
+                    {/* Each bed-night counts in the month of that night, so record WHEN the bed was used. */}
+                    <div className="mt-2">
+                      <Label htmlFor="extra_bed_from" className="text-xs">First night with the extra bed</Label>
+                      <Input id="extra_bed_from" type="date" className="earms-input mt-1"
+                        value={actionForm.extra_bed_from || ""}
+                        min={selectedBooking?.check_in_date}
+                        onChange={(e) => setActionForm({ ...actionForm, extra_bed_from: e.target.value })}
+                        data-testid="input-extra-bed-from" />
+                      <p className="text-xs text-slate-500 mt-1">
+                        Leave empty if the bed was used on the last {actionForm.extra_bed_days} night(s) of the stay.
+                        {checkoutQuote?.extra_bed_nights?.length > 0 && (
+                          <> Bed nights: {checkoutQuote.extra_bed_nights.map((n) => format(parseISO(n.date), "dd/MM/yyyy")).join(", ")}</>
+                        )}
+                      </p>
                     </div>
                   </div>
                 )}

@@ -471,6 +471,9 @@ class CheckOutRequest(BaseModel):
     # Extra bed fields for actual usage at checkout
     extra_beds_checkout: Optional[int] = 0
     extra_bed_days: Optional[int] = 0
+    # First night the extra bed(s) were used (YYYY-MM-DD). Default: the last `extra_bed_days`
+    # nights of the stay. Each bed-night is counted in the month of that night.
+    extra_bed_from: Optional[str] = None
     # Actual checkout date (for early checkout calculation)
     actual_checkout_date: Optional[str] = None  # YYYY-MM-DD format
     # Staff have seen the "this bills N extra nights" warning for a check-out well after the booked date
@@ -2838,7 +2841,7 @@ LATE_CHECKOUT_CONFIRM_FROM_NIGHTS = 2
 
 
 async def _checkout_bill(booking: dict, request_date: Optional[str], extra_beds: int, extra_bed_days: int,
-                         waive_penalty: bool = False) -> dict:
+                         waive_penalty: bool = False, extra_bed_from: Optional[str] = None) -> dict:
     """What a guest owes at check-out — the ONE calculation behind both the
     check-out screen's quote and the bill check_out() stores, so the amount
     staff collect, the stored total and every report can't differ.
@@ -2896,6 +2899,20 @@ async def _checkout_bill(booking: dict, request_date: Optional[str], extra_beds:
         license_fee_only = (booking.get("license_fee_total", 0) or 0) * factor
 
     extra_bed_charge = max(0, extra_beds or 0) * max(0, extra_bed_days or 0) * EXTRA_BED_RATE
+    # Which nights the beds were used: each bed-night is counted in its own month.
+    extra_bed_nights = []
+    if extra_bed_charge > 0:
+        stayed = max(0, (actual_dt - check_in_dt).days)
+        if extra_bed_days > stayed and stayed > 0:
+            raise HTTPException(status_code=400, detail=f"Extra bed days ({extra_bed_days}) cannot be more than the nights stayed ({stayed})")
+        if stayed > 0:
+            try:
+                first = date_type.fromisoformat(extra_bed_from) if extra_bed_from else actual_dt - timedelta(days=extra_bed_days)
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Extra bed start date must be a valid YYYY-MM-DD date")
+            if first < check_in_dt or first + timedelta(days=extra_bed_days) > actual_dt:
+                raise HTTPException(status_code=400, detail="The extra bed nights must fall inside the stay")
+            extra_bed_nights = [{"date": (first + timedelta(days=i)).isoformat(), "beds": int(extra_beds)} for i in range(extra_bed_days)]
     room_total = room_rent_only + license_fee_only
     late_extra_amount = 0.0
     if late_nights:
@@ -2918,6 +2935,7 @@ async def _checkout_bill(booking: dict, request_date: Optional[str], extra_beds:
         "booked_check_out_date": booked_out_dt.isoformat(),
         "late_nights": late_nights,
         "late_extra_amount": late_extra_amount,
+        "extra_bed_nights": extra_bed_nights,
         "room_rent": room_rent_only,
         "license_fee": license_fee_only,
         "room_total": round(room_total, 2),
@@ -2936,6 +2954,7 @@ async def checkout_quote(
     extra_beds: int = 0,
     extra_bed_days: int = 0,
     waive_penalty: bool = False,
+    extra_bed_from: Optional[str] = None,
     current_user: dict = Depends(require_staff_or_admin_role),
 ):
     """The bill check-out would produce for these inputs, without changing
@@ -2948,7 +2967,7 @@ async def checkout_quote(
         raise HTTPException(status_code=400, detail="Booking is not checked in")
     if waive_penalty and current_user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Only an administrator can waive the early check-out charge")
-    bill = await _checkout_bill(booking, actual_checkout_date, extra_beds, extra_bed_days, waive_penalty)
+    bill = await _checkout_bill(booking, actual_checkout_date, extra_beds, extra_bed_days, waive_penalty, extra_bed_from)
     bill.pop("priced_booking")
     return bill
 
@@ -2967,7 +2986,7 @@ async def check_out(request: CheckOutRequest, current_user: dict = Depends(requi
     if request.waive_penalty and current_user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Only an administrator can waive the early check-out charge")
     bill = await _checkout_bill(booking, request.actual_checkout_date, request.extra_beds_checkout, request.extra_bed_days,
-                                request.waive_penalty)
+                                request.waive_penalty, request.extra_bed_from)
     if bill["late_nights"] >= LATE_CHECKOUT_CONFIRM_FROM_NIGHTS and not request.confirm_late:
         # Nothing has been saved. The screen shows this and asks again with confirm_late=true.
         raise HTTPException(status_code=409, detail={
@@ -3019,6 +3038,7 @@ async def check_out(request: CheckOutRequest, current_user: dict = Depends(requi
         "extra_beds_checkout": request.extra_beds_checkout,
         "extra_bed_days": request.extra_bed_days,
         "extra_bed_charge_checkout": extra_bed_charge_checkout,
+        "extra_bed_nights": bill["extra_bed_nights"],
         "total_amount": total_amount_due,
         "balance_amount": final_balance - request.final_payment,
         "final_payment": request.final_payment,
