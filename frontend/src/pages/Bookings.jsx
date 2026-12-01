@@ -165,6 +165,10 @@ export default function Bookings() {
   const [refundForm, setRefundForm] = useState({ transaction_ref: "", refund_date: "", notes: "" });
 
   // Form state
+  // Once staff type the advance actually received, the default (₹400 x rooms) must never
+  // overwrite it. It used to be reset whenever the dates or rooms changed, which is how a
+  // ₹600 advance was saved as ₹400 (BK1170, Sep 2026).
+  const [advanceTouched, setAdvanceTouched] = useState(false);
   const [bookingForm, setBookingForm] = useState({
     guest_name: "",
     guest_contact: "",
@@ -454,7 +458,7 @@ export default function Bookings() {
   }, []);
 
   useEffect(() => {
-    if (settings?.default_advance_amount && bookingForm.check_in_date) {
+    if (settings?.default_advance_amount && bookingForm.check_in_date && !advanceTouched) {
       // Check if same-day booking
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -472,7 +476,7 @@ export default function Bookings() {
         }));
       }
     }
-  }, [bookingForm.num_rooms, bookingForm.check_in_date, settings?.default_advance_amount]);
+  }, [bookingForm.num_rooms, bookingForm.check_in_date, settings?.default_advance_amount, advanceTouched]);
 
   useEffect(() => {
     setBookingForm(prev => ({ ...prev, room_ids: [] }));
@@ -549,6 +553,7 @@ export default function Bookings() {
     });
     setAvailableRooms([]);
     setBookingPhoneError("");
+    setAdvanceTouched(false);
   };
 
   const toggleRoomSelection = (roomId) => {
@@ -2654,7 +2659,7 @@ export default function Bookings() {
                     <Input
                       type="number"
                       value={bookingForm.advance_paid}
-                      onChange={(e) => setBookingForm({...bookingForm, advance_paid: parseFloat(e.target.value) || 0})}
+                      onChange={(e) => { setAdvanceTouched(true); setBookingForm({...bookingForm, advance_paid: parseFloat(e.target.value) || 0}); }}
                       onFocus={(e) => e.target.select()}
                       className="earms-input mt-1"
                       data-testid="input-advance"

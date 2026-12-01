@@ -174,7 +174,8 @@ def test_the_september_list_matches_the_accountants_sheet():
     assert sum(1 for v in sep.values() if v.get("org_rate")) == 21               # 20 Non-Org bookings + BK0791
     assert {n for n, v in sep.items() if v.get("waive_penalty")} == {"BK0791", "BK0802"}
     assert sum(1 for v in sep.values() if v.get("extra_bed")) == 8
-    assert "BK1049" not in sep and "BK0788" not in sep                          # waiting for the owner
+    assert sep["BK1049"]["total"] == 12000 and sep["BK0788"]["total"] == 4200   # as the accountant's sheet
+    assert sep["BK1170"]["set_payments"] == ((400.0, 100.0), (600.0, 100.0))
     assert all(v["label"] == "September register" for v in sep.values())
 
 
@@ -198,3 +199,16 @@ def test_remove_an_extra_bed_that_was_never_charged(api):
     b = api.find_one("bookings", {"id": "r"})
     assert (b["extra_bed_charge_checkout"], b["total_amount"], b["balance_amount"]) == (0.0, 1000.0, 0.0)
     assert reported_total(api, "r")["total_amount"] == 1000
+
+
+def test_bill_named_rooms_at_given_categories(api):
+    corrections_service.APPROVED_RECONCILIATIONS["BKC2"] = {"label": "September register", "total": 2000.0,
+        "charge_categories": {"C1-01": "Non-Org", "C2-07": "Cat II"}}
+    api.seed("bookings", [out(id="c2", booking_number="BKC2", room_ids=["r1", "r3"], room_numbers=["C1-01", "C2-07"],
+                              room_categories=["Cat I", "Cat II"], num_rooms=2, total_amount=1700.0,
+                              room_guest_mapping=[{"room_number": "C1-01", "charge_category": "Cat I"},
+                                                  {"room_number": "C2-07", "charge_category": "Non-Org"}])])
+    plan = {p["booking_number"]: p for p in api.client.get("/api/admin/corrections").json()["preview"]}
+    assert plan["BKC2"]["status"] == "ready", plan["BKC2"]["reason"]
+    api.client.post("/api/admin/corrections/apply")
+    assert reported_total(api, "c2")["total_amount"] == 2000      # test rates: 2 x 600 Non-Org + 2 x 400 Org Cat II

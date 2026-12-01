@@ -135,6 +135,12 @@ SEPTEMBER_RECONCILIATIONS = {
     "BK1101": {**_SEP, "extra_bed": (1, 1), "total": 875.0},
     "BK1018": {**_SEP, "extra_bed": (2, 3), "total": 4050.0},
     "BK1165": {**_SEP, "extra_bed": (2, 3), "total": 4650.0},
+    # owner 1 Dec: bill as the accountant's sheet (ser 40-43 and 69-70): the Org rate on a Cat II
+    # room, the Cat I rooms Non-Org. (For BK1049 either Cat II room gives the same money.)
+    "BK1049": {**_SEP, "charge_categories": {"C1-02": "Non-Org", "C2-08": "Cat II"}, "total": 12000.0},
+    "BK0788": {**_SEP, "charge_categories": {"C1-06": "Non-Org", "C2-08": "Cat II"}, "total": 4200.0},
+    # owner 1 Dec: guest paid ₹600 at booking, the app recorded ₹400 (sheet ser 134); ₹100 at check-out
+    "BK1170": {**_SEP, "set_payments": ((400.0, 100.0), (600.0, 100.0))},
 }
 APPROVED_RECONCILIATIONS.update(SEPTEMBER_RECONCILIATIONS)
 
@@ -148,6 +154,7 @@ APPROVED_CASH_LOG_SYNC = {
     "BK1286": (800.0, 0.0),     # ₹800 advance taken (register serials 111-112) but never entered
     "BK1159": (500.0, 0.0),     # ₹500 advance taken (register serial 125) but never entered
     "BK1279": (-400.0, 0.0),    # advance entered as ₹800; register serial 129 shows ₹400
+    "BK1170": (200.0, 0.0),     # ₹600 advance taken, ₹400 entered (Sep sheet ser 134)
 }
 
 WIDE = (date(2000, 1, 1), date(2100, 1, 1))
@@ -163,6 +170,8 @@ def _describe(spec: Dict) -> str:
     parts = []
     if spec.get("cancel_total") is not None:
         parts.append("cancel (guest did not stay; not in the register)")
+    if spec.get("charge_categories"):
+        parts.append("bill rooms as " + ", ".join(f"{r} {c}" for r, c in spec["charge_categories"].items()))
     if spec.get("special_rates"):
         parts.append("special rate " + ", ".join(f"{c} {v['room_rent']:g}+{v['license_fee']:g}" for c, v in spec["special_rates"].items()))
     if spec.get("org_rate"):
@@ -214,6 +223,20 @@ def _plan_reconciliation(bk: Dict, spec: Dict, settings: Dict, room_maps: Dict) 
             return item
         cand["special_rates"] = spec["special_rates"]
         after["special_rates"] = spec["special_rates"]
+
+    if spec.get("charge_categories"):
+        mapping = copy.deepcopy(bk.get("room_guest_mapping") or [])
+        for rn, cc in spec["charge_categories"].items():
+            entry = next((m for m in mapping if m.get("room_number") == rn), None)
+            if entry is None:
+                item["reason"] = f"room {rn} is not on this booking's room list — not applied"
+                return item
+            entry["charge_category"] = cc
+        if mapping == (bk.get("room_guest_mapping") or []):
+            item["reason"] = "rooms are already billed this way"
+            return item
+        cand["room_guest_mapping"] = mapping
+        after["room_guest_mapping"] = mapping
 
     if spec.get("org_rate"):
         mapping = copy.deepcopy(bk.get("room_guest_mapping") or [])

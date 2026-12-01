@@ -5,6 +5,12 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-01 — BK1049/BK0788 per accountant, BK1170 advance ₹600; advance no longer overwritten (branch: claude/qa-audit-fixes)
+Corrections ready to Apply: BK1049 (₹12,000) and BK0788 (₹4,200) bill the Org rate on a Cat II
+room as the accountant's sheet; BK1170 advance ₹400 -> ₹600 (+ payments log +₹200).
+Root cause of BK1170 fixed: the booking form reset a typed advance back to ₹400 x rooms whenever
+dates or rooms changed. Accounting-controls proposal in docs/accounting-controls-proposal.md.
+
 ## 2026-12-01 — Group extra beds removed (owner: not charged) (branch: claude/qa-audit-fixes)
 Correction ready to Apply: remove the ₹2,700 of extra beds on BK1106-1109, 1117-1119 (bulk
 booking). After Apply September should be ₹2,29,950 (accountant ₹2,29,700 + ₹700 BK1049/
