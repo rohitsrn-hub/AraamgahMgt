@@ -40,7 +40,23 @@ axios.interceptors.request.use(
 // Handle 401 responses
 axios.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    // A change that would alter a CLOSED month (see Reports > Close month). An administrator may
+    // still make it by giving a reason, which is recorded against that month; anyone else is told why.
+    const d = error.response?.data?.detail;
+    if (error.response?.status === 409 && d && d.code === "closed_month_locked") {
+      let role = null;
+      try { role = JSON.parse(sessionStorage.getItem('user') || "null")?.role; } catch { role = null; }
+      if (role === "admin" && !error.config?.__closedMonthRetry) {
+        const lines = (d.changes || []).map((c) => `${c.month}: ₹${c.before.total} -> ₹${c.after.total}`).join("\n");
+        const reason = window.prompt(`${d.message}\n\n${lines}\n\nReason (recorded against the closed month):`);
+        if (reason && reason.trim()) {
+          return axios({ ...error.config, __closedMonthRetry: true,
+                         headers: { ...error.config.headers, "X-Closed-Month-Reason": reason.trim() } });
+        }
+      }
+      error.response.data.detail = d.message;   // callers show detail as text
+    }
     if (error.response?.status === 401 && window.location.pathname !== '/login') {
       sessionStorage.removeItem('token');
       sessionStorage.removeItem('user');

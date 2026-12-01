@@ -27,7 +27,7 @@ from datetime import date, datetime, timezone
 from typing import Dict, List
 
 from utils.report_calc import EXTRA_BED_RATE, booking_financials, build_room_maps, resolve_rooms
-from services import backup_service
+from services import backup_service, month_close
 
 logger = logging.getLogger(__name__)
 
@@ -488,6 +488,11 @@ async def apply_corrections(db, user: str) -> Dict:
                 "reverted_at": None, "backup_id_before": backup["backup_id"],
             })
             continue
+        # A correction to a closed month is recorded as an adjustment to that month.
+        current = await db.bookings.find_one({"id": p["booking_id"]}, {"_id": 0})
+        if current:
+            await month_close.guard(db, current, {**current, **p["after"]}, {"role": "admin", "username": user},
+                                    "Approved data correction: " + (p.get("description") or p["kind"]), "data correction")
         guard = {"id": p["booking_id"], **{k: v for k, v in p["before"].items()}}
         entry = {"amended_at": now, "source": "data_correction", "batch_id": batch_id,
                  "reason": "Owner-approved correction (Nov 2026)" + (f": {p['description']}" if p.get("description") else ""),

@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Query, Depends, Security, Request
+from fastapi import FastAPI, APIRouter, HTTPException, Query, Depends, Security, Request, Header
 from fastapi.responses import FileResponse, StreamingResponse, Response
 from fastapi.security import HTTPBearer
 from dotenv import load_dotenv
@@ -17,7 +17,7 @@ from datetime import datetime, timezone, timedelta, date as date_type
 from enum import Enum
 
 # Import backup services
-from services import backup_service, restore_service, scheduler_service, corrections_service
+from services import backup_service, restore_service, scheduler_service, corrections_service, month_close
 from services.migration_service import run_startup_migrations
 
 # Import utils
@@ -2290,7 +2290,8 @@ class SpecialRateRequest(BaseModel):
 
 
 @api_router.post("/bookings/{booking_id}/special-rate")
-async def set_special_rate(booking_id: str, request: SpecialRateRequest, current_user: dict = Depends(require_admin_role)):
+async def set_special_rate(booking_id: str, request: SpecialRateRequest, current_user: dict = Depends(require_admin_role),
+                           cm_reason: Optional[str] = Header(None, alias="X-Closed-Month-Reason")):
     """Administrator sets (or removes) a negotiated per-night rate on one booking, e.g. a bulk
     booking (owner, Nov 2026). Every bill and report then uses it via report_calc. The booking's
     stored total and balance are re-priced; previous values go in the booking's amendment log."""
@@ -2331,6 +2332,7 @@ async def set_special_rate(booking_id: str, request: SpecialRateRequest, current
     log = {"amended_at": now, "source": "special_rate", "by": update["special_rate_set_by"], "reason": reason or "special rate removed",
            "changes": [f"special_rates: {booking.get('special_rates')} -> {rates or None}",
                        f"total_amount: {booking.get('total_amount')} -> {update['total_amount']}"]}
+    await month_close.guard(db, booking, {**booking, **update}, current_user, cm_reason, "special rate")
     await db.bookings.update_one({"id": booking_id}, {"$set": update, "$push": {"amendment_log": log}})
     return await db.bookings.find_one({"id": booking_id}, {"_id": 0})
 
@@ -2973,7 +2975,8 @@ async def checkout_quote(
 
 
 @api_router.post("/bookings/check-out")
-async def check_out(request: CheckOutRequest, current_user: dict = Depends(require_staff_or_admin_role)):
+async def check_out(request: CheckOutRequest, current_user: dict = Depends(require_staff_or_admin_role),
+                    cm_reason: Optional[str] = Header(None, alias="X-Closed-Month-Reason")):
     booking = await db.bookings.find_one({"id": request.booking_id}, {"_id": 0})
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
@@ -3069,6 +3072,7 @@ async def check_out(request: CheckOutRequest, current_user: dict = Depends(requi
         if v is not None:
             update_fields[k] = v
     
+    await month_close.guard(db, booking, {**booking, **update_fields}, current_user, cm_reason, "check-out")
     # Atomically claim the checkout: only flip if still checked_in. Two
     # simultaneous checkout submissions (double-click, retry) both passed the
     # find_one guard above; without this, both would insert a "final" payment
@@ -3142,7 +3146,8 @@ async def calculate_refund(booking_id: str, current_user: dict = Depends(get_cur
     }
 
 @api_router.post("/bookings/cancel")
-async def cancel_booking(request: CancelBookingRequest, current_user: dict = Depends(require_staff_or_admin_role)):
+async def cancel_booking(request: CancelBookingRequest, current_user: dict = Depends(require_staff_or_admin_role),
+                         cm_reason: Optional[str] = Header(None, alias="X-Closed-Month-Reason")):
     booking = await db.bookings.find_one({"id": request.booking_id}, {"_id": 0})
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
@@ -3159,6 +3164,7 @@ async def cancel_booking(request: CancelBookingRequest, current_user: dict = Dep
         raise HTTPException(status_code=400, detail="Booking cannot be cancelled")
     
     now = datetime.now(timezone.utc).isoformat()
+    await month_close.guard(db, booking, {**booking, "status": BookingStatus.CANCELLED.value}, current_user, cm_reason, "cancel")
 
     # Atomically claim the cancellation: only flip if the booking is still in
     # the status we just read. Two simultaneous submissions (double-click,
@@ -3222,7 +3228,8 @@ async def cancel_booking(request: CancelBookingRequest, current_user: dict = Dep
 @api_router.post("/bookings/{booking_id}/close-stale")
 async def close_stale_booking(
     booking_id: str, request: CloseStaleBookingRequest,
-    current_user: dict = Depends(require_staff_or_admin_role)
+    current_user: dict = Depends(require_staff_or_admin_role),
+    cm_reason: Optional[str] = Header(None, alias="X-Closed-Month-Reason"),
 ):
     """Close out a stale confirmed booking (see list_stale_confirmed_bookings)
     as an actual, completed stay — for when the guest really did come and go,
@@ -3258,6 +3265,8 @@ async def close_stale_booking(
     now = datetime.now(timezone.utc).isoformat()
     closing_note = f"Closed out as a stale confirmed booking on {today} by {request.staff_id} (never processed through check-in/checkout)."
     notes = f"{booking.get('notes', '') or ''} | {closing_note}".strip(" |")
+    await month_close.guard(db, booking, {**booking, "status": BookingStatus.CHECKED_OUT.value,
+                                          "actual_checkout_date": actual_checkout_date}, current_user, cm_reason, "close stale")
 
     await db.bookings.update_one(
         {"id": booking_id},
@@ -3277,7 +3286,8 @@ async def close_stale_booking(
     return {"message": "Booking closed out", "booking": updated_booking}
 
 @api_router.delete("/bookings/{booking_id}")
-async def delete_booking(booking_id: str, current_user: dict = Depends(require_admin_role)):
+async def delete_booking(booking_id: str, current_user: dict = Depends(require_admin_role),
+                         cm_reason: Optional[str] = Header(None, alias="X-Closed-Month-Reason")):
     """
     Permanently delete a booking (NOT cancellation - complete removal)
     
@@ -3295,7 +3305,8 @@ async def delete_booking(booking_id: str, current_user: dict = Depends(require_a
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
-    
+    await month_close.guard(db, booking, None, current_user, cm_reason, "delete")
+
     # Free up rooms if booking is confirmed or checked_in — but only rooms no
     # other active booking still holds, so deleting one booking can't flip a
     # room that a different checked-in guest occupies to "available".
@@ -3339,7 +3350,8 @@ async def delete_booking(booking_id: str, current_user: dict = Depends(require_a
     }
 
 @api_router.post("/bookings/amend")
-async def amend_booking(request: AmendBookingRequest, current_user: dict = Depends(require_staff_or_admin_role)):
+async def amend_booking(request: AmendBookingRequest, current_user: dict = Depends(require_staff_or_admin_role),
+                        cm_reason: Optional[str] = Header(None, alias="X-Closed-Month-Reason")):
     """
     Amend a confirmed booking
     
@@ -3563,6 +3575,7 @@ async def amend_booking(request: AmendBookingRequest, current_user: dict = Depen
     notes += f"\n[AMENDED {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')}]: {'; '.join(changes)}"
     amendment_data["notes"] = notes.strip()
     
+    await month_close.guard(db, booking, {**booking, **amendment_data}, current_user, cm_reason, "amend")
     # Update booking — only if it is still CONFIRMED (a check-in or
     # cancellation landing in between must not be overwritten).
     result = await db.bookings.update_one(
@@ -3980,6 +3993,56 @@ async def sync_room_status(current_user: dict = Depends(require_admin_role)):
         "total_checked_in_bookings": len(checked_in_bookings),
         "total_occupied_rooms": len(occupied_room_ids)
     }
+
+# ============= MONTH CLOSE (admin; see services/month_close.py) =============
+
+class MonthRequest(BaseModel):
+    month: str            # YYYY-MM
+    reason: str = ""
+
+
+@api_router.get("/admin/months")
+async def list_closed_months(current_user: dict = Depends(require_admin_role)):
+    return {"months": await month_close.list_months(db, reconcile_reports)}
+
+
+@api_router.post("/admin/months/close")
+async def close_month(request: MonthRequest, current_user: dict = Depends(require_admin_role)):
+    """Close a finished month: its figures are frozen; later changes need an administrator and a
+    reason and are recorded as adjustments. Refused if the four reports disagree."""
+    mk = request.month.strip()
+    if len(mk) != 7 or mk[4] != "-" or not (mk[:4].isdigit() and mk[5:].isdigit()) or not 1 <= int(mk[5:]) <= 12:
+        raise HTTPException(status_code=400, detail="Month must be YYYY-MM")
+    if mk >= ist_today_str()[:7]:
+        raise HTTPException(status_code=400, detail="Only a month that has ended can be closed")
+    if await db.month_closes.find_one({"month": mk}):
+        raise HTTPException(status_code=400, detail=f"{mk} is already closed")
+    rec = await reconcile_reports(month=int(mk[5:]), year=int(mk[:4]))
+    if not rec["consistent"]:
+        raise HTTPException(status_code=409, detail={"code": "reports_disagree", "mismatches": rec["mismatches"],
+                                                     "message": f"The four reports disagree for {mk}; it cannot be closed until they agree."})
+    doc = {"month": mk, "closed_at": datetime.now(timezone.utc).isoformat(),
+           "closed_by": current_user.get("username") or current_user.get("id"),
+           "revenue": rec["totals"]["revenue"]["room_allotment"], "room_days": rec["totals"]["room_days"]["room_allotment"],
+           "bookings": rec["totals"]["bookings"]["room_allotment"]}
+    await db.month_closes.insert_one(dict(doc))
+    await db.month_close_log.insert_one({**doc, "event": "closed"})
+    return doc
+
+
+@api_router.post("/admin/months/reopen")
+async def reopen_month(request: MonthRequest, current_user: dict = Depends(require_admin_role)):
+    if not (request.reason or "").strip():
+        raise HTTPException(status_code=400, detail="Give the reason for reopening the month")
+    d = await db.month_closes.find_one({"month": request.month}, {"_id": 0})
+    if not d:
+        raise HTTPException(status_code=404, detail=f"{request.month} is not closed")
+    await db.month_closes.delete_one({"month": request.month})
+    await db.month_close_log.insert_one({**d, "event": "reopened", "reason": request.reason.strip(),
+                                         "at": datetime.now(timezone.utc).isoformat(),
+                                         "by": current_user.get("username") or current_user.get("id")})
+    return {"reopened": request.month}
+
 
 # ============= APPROVED DATA CORRECTIONS (admin; see services/corrections_service.py) =============
 

@@ -48,7 +48,10 @@ export default function ReportsPage({ settings }) {
   const corrCall = async (fn) => {
     setCorrBusy(true);
     try { await fn(); }
-    catch (error) { toast.error(error.response?.data?.detail || "That did not work. Nothing was changed unless a message above says so."); }
+    catch (error) {
+      const d = error.response?.data?.detail;
+      toast.error((d && typeof d === "object" ? d.message : d) || "That did not work. Nothing was changed unless a message above says so.");
+    }
     finally { setCorrBusy(false); }
   };
   const showCorr = async (data, message) => {
@@ -70,6 +73,29 @@ export default function ReportsPage({ settings }) {
     if (!window.confirm(`Apply ${ready.length} correction(s)?\n\n${list}\n\nThese change live bookings and the October reports. A full backup is taken first and every original value is saved, so this can be undone.`)) return;
     const res = await axios.post(`${API}/admin/corrections/apply`);
     await showCorr(res.data, `${res.data.applied} correction(s) applied. Keep the copied details.`);
+  });
+  // Month close: freeze a checked month's figures (later changes need an administrator's reason).
+  const closeMonth = () => corrCall(async () => {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);
+    const def = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const month = window.prompt("Close which month? (YYYY-MM). Run the Audit check first: close only a month you have checked.", def);
+    if (!month) return;
+    if (!window.confirm(`Close ${month}? Its figures will be frozen. Later changes to it will need an administrator and a reason, and will be listed against it.`)) return;
+    const res = await axios.post(`${API}/admin/months/close`, { month: month.trim() });
+    await showCorr(res.data, `${res.data.month} closed at ${res.data.revenue}.`);
+  });
+  const showMonths = () => corrCall(async () => {
+    const res = await axios.get(`${API}/admin/months`);
+    const bad = res.data.months.filter((m) => !m.explained).length;
+    await showCorr(res.data, bad ? `${bad} closed month(s) changed without a recorded reason!` : `${res.data.months.length} closed month(s), all explained.`);
+  });
+  const reopenMonth = () => corrCall(async () => {
+    const month = window.prompt("Reopen which closed month? (YYYY-MM)");
+    if (!month) return;
+    const reason = window.prompt(`Reason for reopening ${month}:`);
+    if (!reason) return;
+    const res = await axios.post(`${API}/admin/months/reopen`, { month: month.trim(), reason });
+    await showCorr(res.data, `${month} reopened.`);
   });
   const undoCorrections = () => corrCall(async () => {
     const pre = await axios.get(`${API}/admin/corrections`);
@@ -118,6 +144,16 @@ export default function ReportsPage({ settings }) {
               <button onClick={previewCorrections} disabled={corrBusy} className="px-3 py-2 rounded-lg bg-white border border-slate-300 font-semibold disabled:opacity-60">Preview</button>
               <button onClick={applyCorrections} disabled={corrBusy} className="px-3 py-2 rounded-lg bg-slate-700 text-white font-semibold disabled:opacity-60">Apply</button>
               <button onClick={undoCorrections} disabled={corrBusy} className="px-3 py-2 rounded-lg bg-white border border-slate-300 font-semibold disabled:opacity-60">Undo last</button>
+            </div>
+            <p className="font-semibold text-slate-700 mt-4">Close a month</p>
+            <p className="text-slate-600 mt-1">
+              After the Audit check is clean and the figures are with the accountant, close the month. Nothing can then change it
+              silently: staff are refused, and an administrator must give a reason, which is listed against the month.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button onClick={closeMonth} disabled={corrBusy} className="px-3 py-2 rounded-lg bg-slate-700 text-white font-semibold disabled:opacity-60">Close month</button>
+              <button onClick={showMonths} disabled={corrBusy} className="px-3 py-2 rounded-lg bg-white border border-slate-300 font-semibold disabled:opacity-60">Closed months</button>
+              <button onClick={reopenMonth} disabled={corrBusy} className="px-3 py-2 rounded-lg bg-white border border-slate-300 font-semibold disabled:opacity-60">Reopen</button>
             </div>
             {corrText && (
               <textarea readOnly value={corrText} rows={6} onFocus={(e) => e.target.select()}

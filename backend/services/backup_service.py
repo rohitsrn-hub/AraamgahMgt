@@ -58,6 +58,12 @@ COLLECTIONS_TO_BACKUP = [
     "feedbacks",
     "toiletry_inventory",
     "toiletry_transactions",
+    # Accounting history: corrections with their original values, closed months and every
+    # change recorded against a closed month.
+    "data_corrections",
+    "month_closes",
+    "month_close_log",
+    "month_adjustments",
 ]
 
 

@@ -69,6 +69,13 @@ Vercel site the same day. Never push half-done work.
 - The check-out screen shows the SERVER's bill (`GET /bookings/{id}/checkout-quote`,
   the same function `check_out` stores). Never re-add client-side bill maths.
 - The Reports page "Audit check" audits only the previous closed month, by design.
+- **Closed months** (owner, Dec 2026): an administrator closes a checked month (Reports page;
+  `POST /admin/months/close`, refused if the four reports disagree). Any change that would alter
+  a closed month's money is refused (409 `closed_month_locked`) unless an administrator gives a
+  reason (header `X-Closed-Month-Reason`, prompted by the axios interceptor in `App.js`); it is
+  then recorded in `month_adjustments`. `services/month_close.guard()` is called before the write
+  in check-out, cancel, amend, special rate, close-stale, delete and data corrections. Any new
+  endpoint that changes booking money must call it too.
 - **Dashboard Net Revenue** = cash received in the IST month (advances +
   payments at check-out) minus refunds paid. Each payment counts once.
 - A guest who has **checked in cannot be cancelled** (use Check Out; a

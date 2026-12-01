@@ -5,6 +5,14 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-01 — Month close built (branch: claude/qa-audit-fixes)
+Owner approved. Reports page: Close month / Closed months / Reopen (admin; reopen needs a
+reason and is logged). A closed month's figures cannot change silently: staff are refused;
+an administrator must give a reason and the change is listed against the month
+(month_adjustments). "Closed months" shows closed figure + adjustments = current figure.
+New collections added to backups. Nothing is closed yet: owner to close September and
+October after applying the pending corrections and a clean Audit check.
+
 ## 2026-12-01 — Extra beds counted night by night (branch: claude/qa-audit-fixes)
 Owner approved. Each bed-night counts in the month of that night (a 1st-of-month check-out
 puts its beds in the old month; a stay to the 2nd splits). Check-out records the nights
