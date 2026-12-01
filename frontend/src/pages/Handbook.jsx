@@ -57,6 +57,7 @@ const SECTIONS = [
         "Today's rooms: occupied, vacant, arrivals and departures at a glance.",
         "Net Revenue = all money actually received in the month (advances + payments at check-out) minus refunds paid. Each payment counts once, in the month it was received.",
         "Cancellation & Refund Tracking lists refunds still to be paid to guests.",
+        "Today's cash (below Today's & Upcoming Bookings): the day's payments and the evening cash close — see section 10.",
       ]} />
       <Note>Net Revenue is cash received. The Reports show what was earned from stays in the month. The two differ when an advance
         is paid in one month for a stay in the next — that is normal.</Note>
@@ -170,7 +171,7 @@ const SECTIONS = [
     id: "dailycash", title: "10. Daily cash close (every evening)", roles: "Staff, Administrator",
     body: (<>
       <Steps items={[
-        "Reports → Daily cash. Pick the date (today by default) and press Show.",
+        "Dashboard → Today's cash (below Today's & Upcoming Bookings). It opens on today; pick another date and press Show if needed.",
         "You see every payment received that day — by mode (cash, UPI, card, bank) and booking by booking — and money handed back.",
         "Count the cash box and check the UPI/bank statement for the day.",
         "Press \"Close the day\" and enter what you counted for each mode.",

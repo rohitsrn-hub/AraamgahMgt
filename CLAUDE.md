@@ -79,7 +79,8 @@ Vercel site the same day. Never push half-done work.
 - **Bill numbers** are issued by the app at check-out (and close-stale), after the check-out
   succeeds: atomic counter `counters/bill_number`, never reused; an administrator may set the
   first number once (`POST /admin/bill-numbers/start`). Audit check reports gaps/duplicates.
-- **Daily cash close** (Reports page, staff): `GET /reports/daily-cash?day=` lists the payments
+- **Daily cash close** (Dashboard, "Today's cash" card below Today's & Upcoming Bookings;
+  `components/DailyCashCard.jsx`; staff and administrators): `GET /reports/daily-cash?day=` lists the payments
   log by mode for an IST day; `POST /reports/daily-cash/close` records the count, and a
   difference needs a note (`daily_closes`).
 - **Org card seen?** must be answered Yes/No for every family member of an Org booking at

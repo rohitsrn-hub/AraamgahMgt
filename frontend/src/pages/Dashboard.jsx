@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { fmtINR } from "@/utils/formatters";
 import BookingSelectionModal from "@/components/BookingSelectionModal";
+import DailyCashCard from "@/components/DailyCashCard";
 import { 
   Bed, 
   CalendarCheck, 
@@ -787,6 +788,9 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Daily cash close — every evening, staff and administrators */}
+      {user?.role !== "viewer" && <DailyCashCard />}
 
       {/* Period Selector */}
       <Card className="earms-card" data-testid="period-selector-card">
