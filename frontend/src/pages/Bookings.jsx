@@ -873,7 +873,7 @@ export default function Bookings() {
         age: "",
         sex: "F",
         mobile: "",
-        has_org_card: false,  // Default: no org card
+        has_org_card: null,   // must be answered (Yes/No) before check-in for an Org booking
         org_id: ""
       });
       // Recalculate charge category
@@ -1052,6 +1052,15 @@ export default function Bookings() {
       if (!contact.mobile) { toast.error("Enter mobile number for all alternate contacts"); return; }
       const cleanAlt = contact.mobile.replace(/\s/g, "");
       if (!validateIndianPhone(cleanAlt)) { toast.error(`Invalid mobile for alternate contact: ${contact.name}`); return; }
+    }
+
+    // Org booking: every family member's "Org card seen?" must be answered — it sets the room's rate.
+    if (selectedBooking?.is_org) {
+      const unanswered = roomGuestMapping.flatMap((r) => r.family_members).filter((m) => m.has_org_card == null);
+      if (unanswered.length) {
+        toast.error(`Answer "Org card seen?" for ${unanswered.map((m) => m.name || "each family member").join(", ")}`);
+        return;
+      }
     }
 
     // Room-guest assignment validation
@@ -3234,16 +3243,20 @@ export default function Bookings() {
 
                             {/* Org Card Checkbox */}
                             <div className="flex items-center gap-2 p-2 bg-white rounded border border-slate-200">
-                              <input
-                                type="checkbox"
-                                checked={member.has_org_card}
-                                onChange={(e) => updateRoomFamilyMember(roomIdx, memberIdx, "has_org_card", e.target.checked)}
-                                className="h-4 w-4"
-                                id={`org-card-${roomIdx}-${memberIdx}`}
-                              />
-                              <label htmlFor={`org-card-${roomIdx}-${memberIdx}`} className="text-xs font-medium text-slate-700 cursor-pointer">
-                                Org Card Available?
+                              <label htmlFor={`org-card-${roomIdx}-${memberIdx}`} className="text-xs font-medium text-slate-700">
+                                Org card seen?
                               </label>
+                              <select
+                                id={`org-card-${roomIdx}-${memberIdx}`}
+                                value={member.has_org_card === true ? "yes" : member.has_org_card === false ? "no" : ""}
+                                onChange={(e) => updateRoomFamilyMember(roomIdx, memberIdx, "has_org_card", e.target.value === "yes" ? true : e.target.value === "no" ? false : null)}
+                                className={`text-xs border rounded px-1 py-0.5 ${member.has_org_card == null && selectedBooking?.is_org ? "border-red-400 bg-red-50" : "border-slate-300"}`}
+                                data-testid={`org-card-${roomIdx}-${memberIdx}`}
+                              >
+                                <option value="">— choose —</option>
+                                <option value="yes">Yes, card seen (Org rate)</option>
+                                <option value="no">No card (Non-Org rate)</option>
+                              </select>
                             </div>
                           </div>
                         ))}

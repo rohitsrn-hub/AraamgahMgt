@@ -76,6 +76,14 @@ Vercel site the same day. Never push half-done work.
   then recorded in `month_adjustments`. `services/month_close.guard()` is called before the write
   in check-out, cancel, amend, special rate, close-stale, delete and data corrections. Any new
   endpoint that changes booking money must call it too.
+- **Bill numbers** are issued by the app at check-out (and close-stale), after the check-out
+  succeeds: atomic counter `counters/bill_number`, never reused; an administrator may set the
+  first number once (`POST /admin/bill-numbers/start`). Audit check reports gaps/duplicates.
+- **Daily cash close** (Reports page, staff): `GET /reports/daily-cash?day=` lists the payments
+  log by mode for an IST day; `POST /reports/daily-cash/close` records the count, and a
+  difference needs a note (`daily_closes`).
+- **Org card seen?** must be answered Yes/No for every family member of an Org booking at
+  check-in (server refuses `has_org_card: null`); it sets the room's Org/Non-Org rate.
 - **Dashboard Net Revenue** = cash received in the IST month (advances +
   payments at check-out) minus refunds paid. Each payment counts once.
 - A guest who has **checked in cannot be cancelled** (use Check Out; a

@@ -1,4 +1,6 @@
-# Proposal: accounting controls so the app can replace the register (Dec 2026)
+# Accounting controls so the app can replace the register (Dec 2026)
+
+Status 1 Dec 2026: items 1-5 below are all BUILT (owner approved).
 
 Every mismatch found in the September and October reconciliations came from one of five causes:
 a wrong entry accepted silently (advance, beds, Org/Non-Org), a rule the app applied that staff do

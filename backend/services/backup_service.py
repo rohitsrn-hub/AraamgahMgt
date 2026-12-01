@@ -64,6 +64,8 @@ COLLECTIONS_TO_BACKUP = [
     "month_closes",
     "month_close_log",
     "month_adjustments",
+    "daily_closes",
+    "counters",       # booking and bill number series: restoring must never re-issue a number
 ]
 
 

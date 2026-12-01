@@ -5,6 +5,13 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-01 — Bill numbers, daily cash close, explicit Org-card answer (branch: claude/qa-audit-fixes)
+App issues sequential bill numbers at check-out (admin sets the first, e.g. to continue the
+paper book; never reused; printed on the receipt; Audit check lists gaps/duplicates). Reports
+page "Daily cash": the day's payments by mode, "Close the day" records the count and needs a
+note for any difference. Check-in: "Org card seen?" is a Yes/No choice per family member of an
+Org booking, no default (the old unticked box billed Non-Org silently). All 5 proposal items built.
+
 ## 2026-12-01 — Month close built (branch: claude/qa-audit-fixes)
 Owner approved. Reports page: Close month / Closed months / Reopen (admin; reopen needs a
 reason and is logged). A closed month's figures cannot change silently: staff are refused;

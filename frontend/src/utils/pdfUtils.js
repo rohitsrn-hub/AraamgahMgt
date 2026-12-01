@@ -52,7 +52,8 @@ function addFooter(doc) {
 export function generateCheckoutReceipt(booking, settings) {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a5" });
   const W = doc.internal.pageSize.width;
-  let y = addHeader(doc, "CHECKOUT RECEIPT", `Booking # ${booking.booking_number}`);
+  let y = addHeader(doc, "CHECKOUT RECEIPT",
+    booking.bill_number ? `Bill No ${booking.bill_number}  ·  Booking # ${booking.booking_number}` : `Booking # ${booking.booking_number}`);
   y += 3;
 
   const isNonOrg = !(booking.is_org);

@@ -8,7 +8,7 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List, Optional
+from typing import Dict, List, Optional
 import re
 import json
 import uuid
@@ -26,6 +26,7 @@ from utils import (
     validate_indian_mobile,
     normalize_uppercase_fields,
     generate_booking_number,
+    allocate_bill_number,
     serialize_datetime,
     serialize_doc,
     serialize_response,
@@ -2634,6 +2635,14 @@ async def check_in(request: CheckInRequest, current_user: dict = Depends(require
     # booking for EVERY room it ever uses on EVERY night of the stay instead
     # of the night-by-night plan it was quoted at.)
     room_guest_mapping = [dict(r) for r in (request.room_guest_mapping or [])]
+    # For an Org booking, every family member's "Org card seen?" must be answered (yes or no):
+    # an unanswered box used to default to "no card", silently billing the room at the Non-Org
+    # rate (the main cause of the Sep/Oct 2026 disputes).
+    if booking.get("is_org"):
+        unanswered = [m.get("name") or "a family member" for r in room_guest_mapping
+                      for m in (r.get("family_members") or []) if m.get("has_org_card") is None]
+        if unanswered:
+            raise HTTPException(status_code=400, detail=f"Answer 'Org card seen?' for: {', '.join(unanswered)}")
     if not booking.get("is_org", False):
         # A Non-Org booking pays the Non-Org rate for every room. The
         # check-in screen only recalculated a room's charge category once a
@@ -3084,6 +3093,10 @@ async def check_out(request: CheckOutRequest, current_user: dict = Depends(requi
     )
     if claim.modified_count == 0:
         raise HTTPException(status_code=409, detail="Booking is already being checked out or has been checked out")
+    # The app issues the bill number only once the check-out has really happened, so no number is
+    # ever skipped by a refused or duplicate check-out.
+    bill_number = await allocate_bill_number(db)
+    await db.bookings.update_one({"id": request.booking_id}, {"$set": {"bill_number": bill_number}})
 
     # Update room status for all rooms in this booking
     room_ids = booking.get("room_ids", [])
@@ -3281,6 +3294,7 @@ async def close_stale_booking(
             "updated_at": now,
         }}
     )
+    await db.bookings.update_one({"id": booking_id}, {"$set": {"bill_number": await allocate_bill_number(db)}})
 
     updated_booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
     return {"message": "Booking closed out", "booking": updated_booking}
@@ -3993,6 +4007,96 @@ async def sync_room_status(current_user: dict = Depends(require_admin_role)):
         "total_checked_in_bookings": len(checked_in_bookings),
         "total_occupied_rooms": len(occupied_room_ids)
     }
+
+# ============= BILL NUMBERS (issued by the app at check-out) =============
+
+class BillNumberStart(BaseModel):
+    start: int
+
+
+@api_router.get("/admin/bill-numbers")
+async def bill_number_status(current_user: dict = Depends(require_admin_role)):
+    c = await db.counters.find_one({"_id": "bill_number"}, {"_id": 0})
+    return {"last_issued": c["seq"] if c else None, "next": (c["seq"] + 1) if c else None}
+
+
+@api_router.post("/admin/bill-numbers/start")
+async def set_bill_number_start(request: BillNumberStart, current_user: dict = Depends(require_admin_role)):
+    """Set the first bill number (e.g. to continue the paper bill book). Only before any bill has
+    been issued by the app, so a number can never be issued twice."""
+    if await db.counters.find_one({"_id": "bill_number"}) or await db.bookings.find_one({"bill_number": {"$exists": True}}):
+        raise HTTPException(status_code=400, detail="Bill numbers have already been issued; the series cannot be restarted")
+    if request.start < 1:
+        raise HTTPException(status_code=400, detail="Start must be 1 or more")
+    await db.counters.insert_one({"_id": "bill_number", "seq": request.start - 1})
+    return {"next": request.start}
+
+
+# ============= DAILY CASH CLOSE =============
+
+def _ist_day_bounds(day: str):
+    d = date_type.fromisoformat(day)
+    start = datetime(d.year, d.month, d.day, tzinfo=IST)
+    return start.astimezone(timezone.utc).isoformat(), (start + timedelta(days=1)).astimezone(timezone.utc).isoformat()
+
+
+async def _daily_cash(day: str) -> dict:
+    lo, hi = _ist_day_bounds(day)
+    rows = await db.payments.find({"created_at": {"$gte": lo, "$lt": hi}}, {"_id": 0}).sort("created_at", 1).to_list(5000)
+    by_mode: Dict[str, float] = {}
+    lines = []
+    for r in rows:
+        mode = (r.get("payment_mode") or "not recorded").lower()
+        by_mode[mode] = round(by_mode.get(mode, 0.0) + float(r.get("amount") or 0), 2)
+        lines.append({"booking_number": r.get("booking_number"), "type": r.get("payment_type"), "mode": mode,
+                      "amount": r.get("amount"), "at": r.get("created_at"), "correction": bool(r.get("correction"))})
+    # Money handed back at check-out (negative final payment) has no payments-log row.
+    handed = await db.bookings.find({"actual_check_out": {"$gte": lo, "$lt": hi}, "final_payment": {"$lt": 0}},
+                                    {"_id": 0, "booking_number": 1, "final_payment": 1, "payment_mode": 1}).to_list(500)
+    for b in handed:
+        mode = (b.get("payment_mode") or "not recorded").lower()
+        by_mode[mode] = round(by_mode.get(mode, 0.0) + b["final_payment"], 2)
+        lines.append({"booking_number": b["booking_number"], "type": "handed back", "mode": mode, "amount": b["final_payment"]})
+    closes = await db.daily_closes.find({"date": day}, {"_id": 0}).sort("closed_at", 1).to_list(50)
+    return {"date": day, "by_mode": by_mode, "total": round(sum(by_mode.values()), 2), "lines": lines,
+            "closes": closes}
+
+
+@api_router.get("/reports/daily-cash")
+async def daily_cash(day: Optional[str] = None, current_user: dict = Depends(require_staff_or_admin_role)):
+    """Everything received (and handed back) on one IST day, by payment mode, to check against the
+    cash box and the UPI/bank statement."""
+    day = day or ist_today_str()
+    try:
+        date_type.fromisoformat(day)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Date must be YYYY-MM-DD")
+    return await _daily_cash(day)
+
+
+class DailyCloseRequest(BaseModel):
+    day: str
+    counted: Dict[str, float]          # mode -> amount actually counted / on the statement
+    note: str = ""
+
+
+@api_router.post("/reports/daily-cash/close")
+async def close_day(request: DailyCloseRequest, current_user: dict = Depends(require_staff_or_admin_role)):
+    """Record the day's count against the app. Any difference needs a note; it is kept, not hidden."""
+    data = await _daily_cash(request.day)
+    modes = set(data["by_mode"]) | set(request.counted)
+    diff = {m: round(float(request.counted.get(m, 0)) - data["by_mode"].get(m, 0.0), 2) for m in modes}
+    off = {m: d for m, d in diff.items() if abs(d) > 0.5}
+    if off and not request.note.strip():
+        raise HTTPException(status_code=400, detail={"code": "difference_needs_note", "differences": off,
+                            "message": "The count differs from the app: " + ", ".join(f"{m} {d:+,.0f}" for m, d in off.items())
+                                       + ". Check the entries, or give the reason."})
+    doc = {"id": str(uuid.uuid4()), "date": request.day, "app": data["by_mode"], "counted": request.counted,
+           "differences": off, "note": request.note.strip(), "closed_at": datetime.now(timezone.utc).isoformat(),
+           "closed_by": current_user.get("username") or current_user.get("id")}
+    await db.daily_closes.insert_one(dict(doc))
+    return doc
+
 
 # ============= MONTH CLOSE (admin; see services/month_close.py) =============
 
@@ -4883,7 +4987,7 @@ async def get_room_occupancy_report(
                 "total_members":     total_members,
                 "rate_per_day":      room["rate_per_night"],
                 "total_revenue_due": room["revenue"],
-                "bill_no":           bk_number,
+                "bill_no":           bk.get("bill_number") or bk_number,   # app-issued bill number once billed
                 "advance_paid":      bk.get("advance_paid", 0) or 0,
                 "final_amount_paid": final_paid,
             })
@@ -5500,6 +5604,16 @@ async def audit_check(current_user: dict = Depends(require_admin_role)):
                                      "booking_final": fin, "log_final": round(t["final"], 2)})
     summary["cash_log_differs_from_bookings"] = len(cash_log_differs)
 
+    # App-issued bill numbers: every number used once, none skipped (cancelled bills keep theirs).
+    issued = sorted(int(b["bill_number"]) for b in bookings if isinstance(b.get("bill_number"), (int, float)))
+    seen, dupes = set(), set()
+    for n in issued:
+        (dupes if n in seen else seen).add(n)
+    gaps = sorted(set(range(issued[0], issued[-1] + 1)) - seen)[:50] if issued else []
+    bill_numbers = {"issued": len(issued), "first": issued[0] if issued else None, "last": issued[-1] if issued else None,
+                    "duplicates": sorted(dupes), "missing_from_the_series": gaps,
+                    "checked_out_in_month_without_a_bill_number": sum(1 for b in checked_out if b.get("bill_number") is None)}
+
     return {
         "audited_month": month_key,
         "period": {"from": period_start.isoformat(), "to": period_end.isoformat()},
@@ -5515,6 +5629,7 @@ async def audit_check(current_user: dict = Depends(require_admin_role)):
         # Bookings whose payments-log entries (what the dashboard counts) differ from the booking's
         # own advance / final payment.
         "cash_log_differs": cash_log_differs[:80],
+        "bill_numbers": bill_numbers,
         "month_counts": month_counts,
         "current_state": {
             "active_bookings_with_wrong_refund_due": wrong_refund_due,

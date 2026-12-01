@@ -110,3 +110,19 @@ def calculate_nights(check_in: str, check_out: str) -> int:
         return 1
 
 
+
+
+async def allocate_bill_number(db) -> int:
+    """The next bill number, issued by the app when a stay is billed (check-out). Atomic, so two
+    check-outs can never get the same number; numbers are never reused (a cancelled bill keeps its
+    number). Starts after the highest bill number already on a booking, or at the number an
+    administrator set (POST /admin/bill-numbers/start) to continue the paper book."""
+    from pymongo import ReturnDocument
+    if not await db.counters.find_one({"_id": "bill_number"}):
+        latest = await db.bookings.find_one({"bill_number": {"$type": "number"}}, {"_id": 0, "bill_number": 1},
+                                            sort=[("bill_number", -1)])
+        await db.counters.update_one({"_id": "bill_number"},
+                                     {"$setOnInsert": {"seq": int(latest["bill_number"]) if latest else 0}}, upsert=True)
+    result = await db.counters.find_one_and_update({"_id": "bill_number"}, {"$inc": {"seq": 1}}, upsert=True,
+                                                   return_document=ReturnDocument.AFTER)
+    return int(result["seq"])

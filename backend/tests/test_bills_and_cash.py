@@ -1,0 +1,66 @@
+"""App-issued bill numbers, the daily cash close, and the explicit 'Org card seen?' answer."""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from inprocess import api, server  # noqa: F401
+from test_audit_endpoints import booking, checkin, checkout
+
+
+def two_stays(api):
+    api.seed("bookings", [booking(), booking(id="b2", booking_number="BK0002", room_ids=["r2"], room_numbers=["C1-02"])])
+    checkin(api, "b1"); checkin(api, "b2")
+
+
+def test_bill_numbers_continue_the_paper_book_and_never_repeat(api):
+    assert api.client.post("/api/admin/bill-numbers/start", json={"start": 21754}).status_code == 200
+    two_stays(api)
+    assert checkout(api, "b1", actual_checkout_date="2026-05-12")["bill_number"] == 21754
+    assert checkout(api, "b2", actual_checkout_date="2026-05-12")["bill_number"] == 21755
+    assert api.client.post("/api/admin/bill-numbers/start", json={"start": 1}).status_code == 400   # can't restart
+    assert api.client.get("/api/admin/bill-numbers").json() == {"last_issued": 21755, "next": 21756}
+
+
+def test_a_refused_check_out_uses_no_number(api):
+    two_stays(api)
+    r = api.client.post("/api/bookings/check-out", json={"booking_id": "b1", "staff_id": "s1",
+                                                          "actual_checkout_date": "2026-05-12", "final_payment": 1})
+    assert r.status_code == 409                                           # payment differs, not confirmed
+    assert checkout(api, "b2", actual_checkout_date="2026-05-12")["bill_number"] == 1
+
+
+def test_audit_check_reports_the_bill_number_series(api, monkeypatch):
+    monkeypatch.setattr(server, "ist_today_str", lambda: "2026-06-03")
+    two_stays(api)
+    checkout(api, "b1", actual_checkout_date="2026-05-12"); checkout(api, "b2", actual_checkout_date="2026-05-12")
+    bn = api.client.get("/api/reports/audit-check").json()["bill_numbers"]
+    assert (bn["issued"], bn["first"], bn["last"], bn["duplicates"], bn["missing_from_the_series"]) == (2, 1, 2, [], [])
+
+
+def test_daily_cash_lists_the_days_money_by_mode_and_a_difference_needs_a_note(api, monkeypatch):
+    api.seed("payments", [
+        {"id": "p1", "booking_id": "b1", "booking_number": "BK0001", "amount": 400.0, "payment_type": "advance",
+         "payment_mode": "upi", "created_at": "2026-05-10T04:00:00+00:00"},          # 09:30 IST on the 10th
+        {"id": "p2", "booking_id": "b1", "booking_number": "BK0001", "amount": 600.0, "payment_type": "final",
+         "payment_mode": "cash", "created_at": "2026-05-10T19:00:00+00:00"},         # 00:30 IST on the 11th
+    ])
+    d = api.client.get("/api/reports/daily-cash", params={"day": "2026-05-10"}).json()
+    assert d["by_mode"] == {"upi": 400.0} and d["total"] == 400
+    r = api.client.post("/api/reports/daily-cash/close", json={"day": "2026-05-10", "counted": {"upi": 300}})
+    assert r.status_code == 400 and r.json()["detail"]["differences"] == {"upi": -100}
+    r = api.client.post("/api/reports/daily-cash/close", json={"day": "2026-05-10", "counted": {"upi": 300}, "note": "₹100 UPI pending"})
+    assert r.status_code == 200 and r.json()["differences"] == {"upi": -100}
+    assert api.client.post("/api/reports/daily-cash/close", json={"day": "2026-05-11", "counted": {"cash": 600}}).json()["differences"] == {}
+
+
+def test_org_check_in_needs_an_answer_for_every_family_members_card(api):
+    api.seed("bookings", [booking()])
+    mapping = [{"room_number": "C1-01", "room_category": "Cat I", "has_self": True,
+                "family_members": [{"name": "Child", "relation": "s/o", "has_org_card": None}]}]
+    r = api.client.post("/api/bookings/check-in", json={"booking_id": "b1", "staff_id": "s1", "room_guest_mapping": mapping})
+    assert r.status_code == 400 and "Org card seen" in r.json()["detail"]
+    mapping[0]["family_members"][0]["has_org_card"] = True
+    assert api.client.post("/api/bookings/check-in", json={"booking_id": "b1", "staff_id": "s1", "room_guest_mapping": mapping}).status_code == 200
