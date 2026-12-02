@@ -5,6 +5,10 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-02 — PDF download change reverted (branch: claude/qa-audit-fixes)
+Owner: downloads were working; an earlier browser download pop-up was hiding the new ones.
+The deliverFile / "Open PDF" change was reverted; PDFs download exactly as before.
+
 ## 2026-12-02 — Daily cash close moved to the Dashboard (branch: claude/qa-audit-fixes)
 Owner chose: "Today's cash" card on the Dashboard below Today's & Upcoming Bookings, removed
 from Reports. Opens on today's figures. Handbook updated.
