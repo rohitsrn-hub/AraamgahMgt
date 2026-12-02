@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { FilePdf, Bed, CaretDown, CaretRight } from "@phosphor-icons/react";
-import { generateRoomOccupancyPDF } from "@/utils/pdfUtils";
+import { generateRoomOccupancyPDF, pdfReadyToast } from "@/utils/pdfUtils";
 import { fmtINR } from "@/utils/formatters";
 
 const MONTHS = [
@@ -80,8 +80,7 @@ export default function RoomOccupancyTab({ settings }) {
 
   const handlePrint = () => {
     if (!report) return;
-    generateRoomOccupancyPDF(report, settings);
-    toast.success("PDF generated!");
+    pdfReadyToast(toast, generateRoomOccupancyPDF(report, settings));
   };
 
   return (

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import axios from "axios";
+import { deliverFile } from "@/utils/pdfUtils";
 import { API } from "@/App";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,13 +31,7 @@ export default function ManualExcelTab() {
       });
       const blobUrl = URL.createObjectURL(new Blob([res.data]));
       const filename = `Room_Occupancy_${MONTHS[month - 1]}_${year}.xlsx`;
-      const link = document.createElement("a");
-      link.href = blobUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(blobUrl);
+      deliverFile(blobUrl, filename);   // keeps the file alive until the download has finished
       toast.success(`Downloaded ${filename}`);
     } catch (err) {
       toast.error("Failed to generate Excel report");
