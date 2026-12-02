@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { FilePdf, FileText } from "@phosphor-icons/react";
-import { generateRoomAllotmentPDF, pdfReadyToast } from "@/utils/pdfUtils";
+import { generateRoomAllotmentPDF } from "@/utils/pdfUtils";
 import { fmtINR } from "@/utils/formatters";
 
 const MONTHS = [
@@ -72,7 +72,8 @@ export default function RoomAllotmentTab({ settings }) {
 
   const handlePrint = () => {
     if (!report) return;
-    pdfReadyToast(toast, generateRoomAllotmentPDF(report, settings));
+    generateRoomAllotmentPDF(report, settings);
+    toast.success("PDF generated!");
   };
 
   return (

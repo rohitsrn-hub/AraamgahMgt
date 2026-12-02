@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { FilePdf, ChartBar, CurrencyInr, Buildings } from "@phosphor-icons/react";
-import { generateMonthlyReportPDF, pdfReadyToast } from "@/utils/pdfUtils";
+import { generateMonthlyReportPDF } from "@/utils/pdfUtils";
 import { fmtINR } from "@/utils/formatters";
 
 const MONTHS = [
@@ -42,7 +42,8 @@ export default function MonthlySummaryTab({ settings }) {
 
   const handlePrint = () => {
     if (!report) return;
-    pdfReadyToast(toast, generateMonthlyReportPDF(report, settings));
+    generateMonthlyReportPDF(report, settings);
+    toast.success("PDF generated!");
   };
 
   return (

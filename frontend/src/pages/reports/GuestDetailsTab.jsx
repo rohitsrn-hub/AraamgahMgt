@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { FilePdf, Users } from "@phosphor-icons/react";
-import { generateGuestDetailsPDF, pdfReadyToast } from "@/utils/pdfUtils";
+import { generateGuestDetailsPDF } from "@/utils/pdfUtils";
 import { fmtINR } from "@/utils/formatters";
 
 const MONTHS = [
@@ -72,7 +72,8 @@ export default function GuestDetailsTab({ settings }) {
 
   const handlePrint = () => {
     if (!report) return;
-    pdfReadyToast(toast, generateGuestDetailsPDF(report, settings));
+    generateGuestDetailsPDF(report, settings);
+    toast.success("PDF generated!");
   };
 
   return (

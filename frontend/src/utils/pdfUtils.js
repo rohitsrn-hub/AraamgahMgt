@@ -3,33 +3,6 @@ import autoTable from "jspdf-autotable";
 import { format } from "date-fns";
 import { getRoomRate } from "./rateUtils";
 
-// Save a generated file reliably in every browser: the link must be IN the page when clicked
-// (Firefox and some mobile browsers ignore a detached link; Chrome could leave a half-finished
-// ".tmp" download), and the blob must stay alive long enough for the download to finish — so it
-// is released only after 10 minutes. The returned blobUrl also lets the screen offer "Open PDF"
-// as a fallback.
-export function deliverFile(blobUrl, filename) {
-  const link = document.createElement("a");
-  link.href = blobUrl;
-  link.download = filename;
-  link.rel = "noopener";
-  link.style.display = "none";
-  document.body.appendChild(link);
-  link.click();
-  setTimeout(() => link.remove(), 1000);
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 10 * 60 * 1000);
-}
-
-// Toast after a report PDF: confirms the download and offers to open it if the download did not start.
-export function pdfReadyToast(toast, result) {
-  if (!result?.blobUrl) return;
-  toast.success(`${result.filename} downloaded`, {
-    description: "If it did not download, tap Open PDF and save it from there.",
-    duration: 15000,
-    action: { label: "Open PDF", onClick: () => window.open(result.blobUrl, "_blank", "noopener") },
-  });
-}
-
 // Indian number system formatter: 1,23,45,678.00
 export function fmtINR(amount, decimals = 2) {
   const num = typeof amount === "number" ? amount : parseFloat(amount) || 0;
@@ -277,7 +250,10 @@ export function generateRefundsPDF(refunds) {
     const pdfBlob = doc.output('blob');
     const blobUrl = URL.createObjectURL(pdfBlob);
     
-    deliverFile(blobUrl, filename);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = filename;
+    link.click();
     
     return { blobUrl, filename, count: 0 };
   }
@@ -363,7 +339,10 @@ export function generateRefundsPDF(refunds) {
   const pdfBlob = doc.output('blob');
   const blobUrl = URL.createObjectURL(pdfBlob);
   
-  deliverFile(blobUrl, filename);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  link.click();
   
   return { blobUrl, filename, count: refunds.length };
 }
@@ -542,7 +521,10 @@ export function generateMonthlyReportPDF(data, settings) {
   const pdfBlob = doc.output('blob');
   const blobUrl = URL.createObjectURL(pdfBlob);
   
-  deliverFile(blobUrl, filename);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  link.click();
   
   return { blobUrl, filename };
 }
@@ -741,7 +723,10 @@ export function generateBookingSlips(bookings) {
   const blobUrl = URL.createObjectURL(pdfBlob);
   
   // Trigger download
-  deliverFile(blobUrl, filename);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  link.click();
   
   // Return blob URL for opening in new tab
   return { blobUrl, filename, count: bookings.length };
@@ -900,7 +885,10 @@ export function generateRoomOccupancyPDF(data, settings) {
   const pdfBlob = doc.output('blob');
   const blobUrl = URL.createObjectURL(pdfBlob);
   
-  deliverFile(blobUrl, filename);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  link.click();
   
   return { blobUrl, filename };
 }
@@ -984,7 +972,10 @@ export function generateRoomAllotmentPDF(data, settings) {
   const pdfBlob = doc.output('blob');
   const blobUrl = URL.createObjectURL(pdfBlob);
   
-  deliverFile(blobUrl, filename);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  link.click();
   
   return { blobUrl, filename };
 }
@@ -1068,7 +1059,10 @@ export function generateGuestDetailsPDF(data, settings) {
   const pdfBlob = doc.output('blob');
   const blobUrl = URL.createObjectURL(pdfBlob);
   
-  deliverFile(blobUrl, filename);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  link.click();
   
   return { blobUrl, filename };
 }

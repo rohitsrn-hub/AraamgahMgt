@@ -5,12 +5,6 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
-## 2026-12-02 — Report PDFs left a ".tmp" instead of downloading: fixed (branch: claude/qa-audit-fixes)
-Report PDFs (monthly, occupancy, allotment, guest details, booking slips, refunds) were
-downloaded by clicking a link never added to the page; some browsers leave a half-finished
-.tmp. All now use pdfUtils.deliverFile (link in the page, file kept alive 10 min) and the
-Reports tabs show "Open PDF" as a fallback. Manual Excel no longer frees the file mid-download.
-
 ## 2026-12-02 — Daily cash close moved to the Dashboard (branch: claude/qa-audit-fixes)
 Owner chose: "Today's cash" card on the Dashboard below Today's & Upcoming Bookings, removed
 from Reports. Opens on today's figures. Handbook updated.
