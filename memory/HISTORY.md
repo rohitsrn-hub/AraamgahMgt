@@ -5,6 +5,11 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-14 — November audit brief (branch: claude/qa-audit-fixes)
+docs/november-2026-audit-brief.md: one-page summary of the Nov-Dec accounting changes and the
+step-by-step November audit. Month-end agent instructions updated for night-based extra beds,
+closed months and app bill numbers.
+
 ## 2026-12-02 — PDF download change reverted (branch: claude/qa-audit-fixes)
 Owner: downloads were working; an earlier browser download pop-up was hiding the new ones.
 The deliverFile / "Open PDF" change was reverted; PDFs download exactly as before.

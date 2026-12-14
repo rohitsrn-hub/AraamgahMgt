@@ -99,7 +99,11 @@ guess from field names.
 
 - **Extra beds** are charged only at check-out, for the beds and the exact
   number of days actually used. A bed noted at check-in is information, not a
-  charge. Reports count only the check-out charge, in the month of check-out.
+  charge. Each bed-night counts in the month of that night, like a room night
+  (since 1 Dec 2026; older bookings: the last N nights of the stay).
+- **Closed months** cannot change silently: any later change is listed as an
+  adjustment ("Closed months" on the Reports page). **Bill numbers** are issued by
+  the app at check-out (from Dec 2026), so months before that have none.
 - **Late check-outs** are billed for the nights actually stayed, up to the
   check-out date entered. Staff must enter the real departure date; the screen
   defaults to today.
