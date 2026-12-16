@@ -5,6 +5,15 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-16 — Audit page: checklist + issue cards, for every user (branch: claude/qa-audit-fixes)
+Owner asked for a friendlier audit. New menu item "Audit" (all roles): the checks tick off one by
+one with plain results (reports agree, bills, money collected, cash log, bill numbers, open
+bookings, unusual situations, refunds, daily cash closes, closed months, backups), then one card
+per item to match with the register, with the likely cause; staff/admin record Genuine due /
+Correct / Needs correction + note; admin closes the month there when clean. PDF for the
+accountant; "Copy for Claude"; historical audit of earlier months (read-only, owner ruling).
+November audit (16 Dec): reports agree at ₹2,17,750; 5 short (₹3,700) + 1 extra (₹75) to check.
+
 ## 2026-12-14 — November audit brief (branch: claude/qa-audit-fixes)
 docs/november-2026-audit-brief.md: one-page summary of the Nov-Dec accounting changes and the
 step-by-step November audit. Month-end agent instructions updated for night-based extra beds,

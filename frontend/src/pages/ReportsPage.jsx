@@ -7,6 +7,7 @@ import RoomAllotmentTab from "./reports/RoomAllotmentTab";
 import GuestDetailsTab from "./reports/GuestDetailsTab";
 import ManualExcelTab from "./reports/ManualExcelTab";
 import axios from "axios";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { API } from "@/App";
 import { useAuth } from "@/contexts/AuthContext";
@@ -19,26 +20,6 @@ export default function ReportsPage({ settings }) {
   // the month-end reconciliation session — see
   // docs/month-end-reconciliation-agent.md.
   const { user } = useAuth();
-  const [auditCheckBusy, setAuditCheckBusy] = useState(false);
-  const [auditCheckText, setAuditCheckText] = useState("");
-  const runAuditCheck = async () => {
-    setAuditCheckBusy(true);
-    try {
-      const res = await axios.get(`${API}/reports/audit-check`);
-      const text = JSON.stringify(res.data);
-      setAuditCheckText(text);
-      try {
-        await navigator.clipboard.writeText(text);
-        toast.success("Audit check finished — result copied. Paste it into the month-end check.");
-      } catch {
-        toast.warning("Audit check finished, but copying failed. Long-press the box below, Select All, Copy.");
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.detail || "Audit check failed");
-    } finally {
-      setAuditCheckBusy(false);
-    }
-  };
 
   // Approved data corrections (admin): a few specific stored bills / stale values agreed with the
   // owner after the October 2026 check. Preview changes nothing; Apply takes a full backup first and
@@ -130,18 +111,10 @@ export default function ReportsPage({ settings }) {
       {/* Month-end audit check (admin only) */}
       {user?.role === "admin" && (
         <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 text-sm" data-testid="audit-check-box">
-          <button
-            onClick={runAuditCheck}
-            disabled={auditCheckBusy}
-            className="px-4 py-2 rounded-lg bg-slate-700 text-white font-semibold disabled:opacity-60"
-          >
-            {auditCheckBusy ? "Running…" : "Audit check (copies result)"}
-          </button>
-          <span className="ml-3 text-slate-600">For month-end reconciliation. Read-only — changes nothing.</span>
-          {auditCheckText && (
-            <textarea readOnly value={auditCheckText} rows={4} onFocus={(e) => e.target.select()}
-              className="mt-2 w-full text-xs font-mono p-2 border border-slate-300 rounded" />
-          )}
+          <Link to="/app/audit" className="inline-block px-4 py-2 rounded-lg bg-slate-700 text-white font-semibold">
+            Open the month-end audit
+          </Link>
+          <span className="ml-3 text-slate-600">Checklist of every check, and the items to match with the register. Also in the menu (Audit).</span>
 
           <div className="mt-4 pt-3 border-t border-slate-200" data-testid="corrections-box">
             <p className="font-semibold text-slate-700">Approved data corrections</p>

@@ -182,14 +182,17 @@ const SECTIONS = [
     </>),
   },
   {
-    id: "monthend", title: "11. Month end: audit check and closing the month", roles: "Administrator",
+    id: "monthend", title: "11. Month end: audit and closing the month", roles: "Everyone (close: Administrator)",
     body: (<>
       <Steps items={[
-        "In the first days of a month, open Reports and press Audit check. It checks the previous month only and changes nothing.",
-        "It checks: the four reports agree; every check-out's bill matches the reports; what was collected; payments-log vs bookings (cash_log_differs); bill-number series (gaps, duplicates); risky situations; backups.",
-        "Copy the result (it is copied for you) and review it — or give it to the month-end checking assistant (docs/month-end-reconciliation-agent.md).",
-        "Fix anything found (see Corrections) and run the check again.",
-        "When clean and handed to the accountant: Close month. Enter the month (YYYY-MM) and confirm.",
+        "In the first days of a month, open Audit in the menu. It audits the month just ended and changes nothing.",
+        "Watch the checklist tick off: green = fine, amber = look at it, red = must be fixed. Each check shows its result in rupees and bookings.",
+        "Below, each item to check is a card: booking, dates, room, billed and paid, the app's likely cause and the reason staff typed at check-out.",
+        "Check each card against the register and record what you found: Genuine due / refund, Checked: the app is correct, or Needs correction (a note is required except for 'correct').",
+        "Fix anything that needs correction (see Corrections), then press Run again.",
+        "Download audit (PDF) for the accountant. 'Copy for Claude' copies the technical details if you want help.",
+        "When everything is reviewed, an administrator presses Close (the month) on the same page.",
+        "Historical audit: choose an earlier month to re-check it later (e.g. if a claim is made). It can be reviewed and printed, not closed.",
       ]} />
       <h4 className="font-semibold mt-3">After a month is closed</h4>
       <Points items={[

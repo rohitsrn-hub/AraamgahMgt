@@ -1399,3 +1399,62 @@ export function generateToiletryReportPDF(transactions, items, fromDate, toDate,
   const blobUrl = URL.createObjectURL(pdfBlob);
   return { blobUrl, filename };
 }
+
+// ===== MONTH-END AUDIT REPORT PDF (for the accountant) =====
+// From GET /reports/audit: the checklist, the verdict and every issue with its review decision.
+// The PDF font has no rupee sign, so amounts are written "Rs".
+export function generateAuditPDF(view) {
+  const rs = (t) => String(t ?? "").replace(/₹/g, "Rs ");
+  const money = (v) => (typeof v === "number" ? "Rs " + new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(v) : rs(v));
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  let y = addHeader(doc, `MONTH-END AUDIT — ${view.label.toUpperCase()}${view.historical ? " (HISTORICAL)" : ""}`,
+    `As of ${format(new Date(view.as_of), "dd/MM/yyyy")}`);
+  doc.setFontSize(12);
+  doc.setFont("helvetica", "bold");
+  const v = view.verdict;
+  doc.text(rs(`${v.headline} — month revenue ${money(v.revenue)}`), 10, y + 4);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.text(`${v.issues} item(s) found, ${v.reviewed} reviewed. Month ${view.month_is_closed ? "is closed" : "is not closed yet"}.`, 10, y + 10);
+  const mark = { ok: "OK", warn: "CHECK", fail: "FAIL", info: "INFO" };
+  autoTable(doc, {
+    startY: y + 14,
+    head: [["Check", "Result", "Status"]],
+    body: view.checks.map((c) => [c.title, rs(c.summary), mark[c.status] || c.status]),
+    styles: { fontSize: 8, cellPadding: 1.5 },
+    headStyles: { fillColor: PRIMARY_COLOR },
+    columnStyles: { 0: { cellWidth: 55 }, 2: { cellWidth: 16, halign: "center" } },
+    didParseCell: (d) => {
+      if (d.section === "body" && d.column.index === 2) {
+        const s = d.cell.raw;
+        d.cell.styles.textColor = s === "FAIL" ? [190, 0, 0] : s === "CHECK" ? [170, 100, 0] : [0, 120, 60];
+        d.cell.styles.fontStyle = "bold";
+      }
+    },
+  });
+  if (view.issues.length) {
+    autoTable(doc, {
+      startY: doc.lastAutoTable.finalY + 6,
+      head: [["Item", "Figures", "Likely cause", "Decision"]],
+      body: view.issues.map((i) => [
+        rs(i.title) + (i.facts?.check_in ? `\n${i.facts.check_in} to ${i.facts.check_out} · ${(i.facts.rooms || []).join(", ")}` : ""),
+        Object.entries(i.figures || {}).map(([k, val]) => `${k}: ${money(val)}`).join("\n"),
+        rs(i.cause),
+        i.review ? `${(view.decisions || {})[i.review.decision] || i.review.decision}\n${i.review.note || ""}\n— ${i.review.by}, ${String(i.review.at).slice(0, 10)}` : "Not reviewed",
+      ]),
+      styles: { fontSize: 7, cellPadding: 1.5, valign: "top" },
+      headStyles: { fillColor: PRIMARY_COLOR },
+      columnStyles: { 0: { cellWidth: 42 }, 1: { cellWidth: 34 }, 3: { cellWidth: 40 } },
+    });
+  }
+  const pages = doc.internal.getNumberOfPages();
+  for (let p = 1; p <= pages; p++) { doc.setPage(p); addFooter(doc); }
+  const filename = `SARAI_audit_${view.month}${view.historical ? "_historical" : ""}.pdf`;
+  const pdfBlob = doc.output("blob");
+  const blobUrl = URL.createObjectURL(pdfBlob);
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = filename;
+  link.click();
+  return { blobUrl, filename };
+}

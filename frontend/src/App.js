@@ -17,6 +17,7 @@ import Settings from "@/pages/Settings";
 import FeedbackPage from "@/pages/FeedbackPage";
 import ReportsPage from "@/pages/ReportsPage";
 import Handbook from "@/pages/Handbook";
+import Audit from "@/pages/Audit";
 import BackupRestore from "@/pages/BackupRestore";
 import UserManagement from "@/pages/UserManagement";
 import BackupWarningModal from "@/components/BackupWarningModal";
@@ -281,6 +282,7 @@ function AppContent() {
             <Route path="feedback" element={<FeedbackPage />} />
             <Route path="reports" element={<ReportsPage settings={settings} />} />
             <Route path="handbook" element={<Handbook />} />
+            <Route path="audit" element={<Audit />} />
             <Route
               path="settings"
               element={

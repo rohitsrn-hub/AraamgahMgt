@@ -17,7 +17,7 @@ from datetime import datetime, timezone, timedelta, date as date_type
 from enum import Enum
 
 # Import backup services
-from services import backup_service, restore_service, scheduler_service, corrections_service, month_close
+from services import backup_service, restore_service, scheduler_service, corrections_service, month_close, audit_view
 from services.migration_service import run_startup_migrations
 
 # Import utils
@@ -5469,6 +5469,13 @@ async def _report_disagreements(month: int, year: int, settings: dict, room_maps
 
 @api_router.get("/reports/audit-check")
 async def audit_check(current_user: dict = Depends(require_admin_role)):
+    """The raw month-end audit of the previous closed month (see _audit_raw). The Audit page
+    (GET /reports/audit) shows the same facts as a checklist with plain-language issues."""
+    year, month = previous_closed_month(ist_today_str())
+    return await _audit_raw(year, month)
+
+
+async def _audit_raw(year: int, month: int):
     """Month-end audit of the PREVIOUS CLOSED MONTH only (owner's rule: run on
     17 Nov and it audits 1-31 Oct; there is deliberately no way to point it at
     another month). Read-only.
@@ -5479,7 +5486,6 @@ async def audit_check(current_user: dict = Depends(require_admin_role)):
     situations. A final block reports the current state of things that are
     not about any month (backups, open refund records)."""
     today = ist_today_str()
-    year, month = previous_closed_month(today)
     month_key = f"{year}-{month:02d}"
     last_day = calendar.monthrange(year, month)[1]
     period_start, period_end = date_type(year, month, 1), date_type(year, month, last_day)
@@ -5641,6 +5647,94 @@ async def audit_check(current_user: dict = Depends(require_admin_role)):
             "backups": await _backup_summary(),
         },
     }
+
+
+# ============= AUDIT PAGE (plain-language checklist + issues; every role may view) =============
+
+DAILY_CASH_CLOSE_STARTED = "2026-12"
+
+
+@api_router.get("/reports/audit")
+async def audit_page(month: Optional[str] = None, current_user: dict = Depends(get_current_user_with_db)):
+    """The month-end audit as a checklist and a list of issues in plain language
+    (services/audit_view.py). Default: the previous closed month. An earlier month may be opened
+    as a HISTORICAL audit (owner: for later claims of misappropriation); it is read-only apart from
+    review notes, and cannot be closed from here."""
+    today = ist_today_str()
+    py, pm = previous_closed_month(today)
+    default = f"{py}-{pm:02d}"
+    mk = (month or default).strip()
+    if len(mk) != 7 or mk[4] != "-" or not (mk[:4].isdigit() and mk[5:].isdigit()) or not 1 <= int(mk[5:]) <= 12:
+        raise HTTPException(status_code=400, detail="Month must be YYYY-MM")
+    if mk > default:
+        raise HTTPException(status_code=400, detail="Only a month that has ended can be audited")
+    year, mon = int(mk[:4]), int(mk[5:])
+    raw = await _audit_raw(year, mon)
+
+    ms, me = f"{mk}-01", f"{mk}-{calendar.monthrange(year, mon)[1]:02d}"
+    numbers = {r["bk"] for key in ("under_collected", "over_collected", "differing_bookings", "cash_log_differs")
+               for r in raw.get(key, [])} | {w["bk"] for w in raw["current_state"]["active_bookings_with_wrong_refund_due"]}
+    numbers |= set(raw["month_counts"]["closed_outside_the_checkout_screen"]) | set(raw["month_counts"]["cancelled_after_check_in"]) \
+        | set(raw["month_counts"]["non_org_bookings_with_an_org_rate_room"])
+    docs = await db.bookings.find({"booking_number": {"$in": sorted(numbers)}}, {"_id": 0}).to_list(2000) if numbers else []
+    by_number = {d["booking_number"]: d for d in docs}
+
+    # Bookings from this month still open today (overdue check-outs, never-processed bookings).
+    open_rows = []
+    for b in await db.bookings.find({"status": {"$in": ["checked_in", "confirmed"]}, "check_out_date": {"$lt": today},
+                                     "check_in_date": {"$lte": me}}, {"_id": 0}).to_list(2000):
+        if (b.get("check_out_date") or "")[:10] < ms:
+            continue
+        open_rows.append({"booking_number": b.get("booking_number"),
+                          "what": "still checked in after the planned check-out date" if b["status"] == "checked_in"
+                          else "never checked in or out, dates have passed"})
+        by_number.setdefault(b.get("booking_number"), b)
+
+    if mk < DAILY_CASH_CLOSE_STARTED:
+        daily = {"not_applicable": True}
+    else:
+        closes = await db.daily_closes.find({"date": {"$gte": ms, "$lte": me}}, {"_id": 0}).sort("closed_at", 1).to_list(1000)
+        latest = {c["date"]: c for c in closes}
+        last_day = min(me, (date_type.fromisoformat(today) - timedelta(days=1)).isoformat())
+        days, d = [], date_type.fromisoformat(ms)
+        while d.isoformat() <= last_day:
+            days.append(d.isoformat()); d += timedelta(days=1)
+        daily = {"days_not_closed": [x for x in days if x not in latest],
+                 "days_with_difference": [latest[x] for x in days if x in latest and latest[x].get("differences")]}
+
+    closed = {"months": await month_close.list_months(db, reconcile_reports)}
+    month_is_closed = any(m["month"] == mk for m in closed["months"])
+    reviews = {}
+    for r in await db.audit_reviews.find({"month": mk}, {"_id": 0}).sort("at", 1).to_list(5000):
+        reviews[r["key"]] = r
+    view = audit_view.build(raw, bookings_by_number=by_number, reviews=reviews, open_bookings=open_rows,
+                            daily=daily, closed=closed, month_is_closed=month_is_closed)
+    label = f"{calendar.month_name[mon]} {year}"
+    return {"month": mk, "label": label, "historical": mk != default, "as_of": today,
+            "month_is_closed": month_is_closed,
+            "can_close": view["verdict"]["ready"] and mk == default and not month_is_closed and current_user.get("role") == "admin",
+            "decisions": audit_view.DECISIONS, **view, "raw": raw}
+
+
+class AuditReviewRequest(BaseModel):
+    month: str
+    key: str
+    decision: str
+    note: str = ""
+
+
+@api_router.post("/reports/audit/review")
+async def audit_review(request: AuditReviewRequest, current_user: dict = Depends(require_staff_or_admin_role)):
+    """Record what was decided about one audit item. Every decision is kept (latest shown)."""
+    if request.decision not in audit_view.DECISIONS:
+        raise HTTPException(status_code=400, detail="Unknown decision")
+    if request.decision != "correct" and not request.note.strip():
+        raise HTTPException(status_code=400, detail="Add a note saying what was found (e.g. the register entry)")
+    doc = {"id": str(uuid.uuid4()), "month": request.month, "key": request.key, "decision": request.decision,
+           "note": request.note.strip(), "by": current_user.get("username") or current_user.get("id"),
+           "at": datetime.now(timezone.utc).isoformat()}
+    await db.audit_reviews.insert_one(dict(doc))
+    return doc
 
 
 @api_router.get("/reports/manual-occupancy-excel")

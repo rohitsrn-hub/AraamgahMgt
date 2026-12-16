@@ -68,7 +68,11 @@ Vercel site the same day. Never push half-done work.
   applies it, so every bill and report follows. New bookings saved as Non-Org need a confirm.
 - The check-out screen shows the SERVER's bill (`GET /bookings/{id}/checkout-quote`,
   the same function `check_out` stores). Never re-add client-side bill maths.
-- The Reports page "Audit check" audits only the previous closed month, by design.
+- **Audit page** (menu "Audit", every role; `pages/Audit.jsx`, `GET /reports/audit?month=`,
+  `services/audit_view.py`): checklist of checks + plain-language issue cards; staff/admin record a
+  decision per issue (`POST /reports/audit/review`, `audit_reviews`); admin closes the month there.
+  Default = the previous closed month; an earlier month opens as a read-only HISTORICAL audit
+  (owner ruling). `GET /reports/audit-check` keeps the raw output (admin).
 - **Closed months** (owner, Dec 2026): an administrator closes a checked month (Reports page;
   `POST /admin/months/close`, refused if the four reports disagree). Any change that would alter
   a closed month's money is refused (409 `closed_month_locked`) unless an administrator gives a

@@ -15,7 +15,8 @@ import {
   SignOut,
   UserCircle,
   UsersThree,
-  BookOpen
+  BookOpen,
+  ShieldCheck
 } from "@phosphor-icons/react";
 import { useState, useEffect } from "react";
 import axios from "axios";
@@ -45,6 +46,7 @@ export default function Layout({ settings }) {
       { path: "/app/toiletry", icon: Package, label: "Toiletry" },
       { path: "/app/feedback", icon: Star, label: "Feedback", dynamic: true },
       { path: "/app/reports", icon: ChartBar, label: "Reports" },
+      { path: "/app/audit", icon: ShieldCheck, label: "Audit" },   // every role (owner, Dec 2026)
     ];
     
     // Add Backup & Restore for Staff and Admin
