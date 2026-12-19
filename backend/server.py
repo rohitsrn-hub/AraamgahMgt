@@ -3690,6 +3690,23 @@ async def get_guest_history(
     
     total_spent = sum(b.get("total_amount", 0) for b in bookings if b.get("status") == "checked_out")
     total_advance_paid = sum(b.get("advance_paid", 0) for b in bookings)
+
+    # Money record (owner, Dec 2026): every refund raised for this guest — pending or paid, with
+    # date and reference — and money handed back on the check-out screen, so "was this guest
+    # refunded?" can be answered from the app.
+    ids = [b.get("id") for b in bookings]
+    refund_docs = await db.refunds.find({"booking_id": {"$in": ids}}, {"_id": 0}).to_list(2000) if ids else []
+    refunds_by_booking: Dict[str, list] = {}
+    for r in refund_docs:
+        refunds_by_booking.setdefault(r.get("booking_id"), []).append({
+            "amount": r.get("amount", 0), "status": r.get("status"), "raised_on": r.get("created_at"),
+            "paid_on": r.get("refund_date") or r.get("completed_at"), "reference": r.get("transaction_ref"),
+            "reason": r.get("reason") or r.get("cancellation_reason"),
+        })
+    total_refunded = round(sum(r["amount"] for v in refunds_by_booking.values() for r in v if r["status"] == "completed")
+                           + sum(-(b.get("final_payment") or 0) for b in bookings if (b.get("final_payment") or 0) < 0), 2)
+    refunds_pending = round(sum(r["amount"] for v in refunds_by_booking.values() for r in v if r["status"] != "completed"), 2)
+    total_paid = round(sum((b.get("advance_paid") or 0) + max(0, b.get("final_payment") or 0) for b in bookings), 2)
     
     # Calculate total nights stayed
     total_nights = 0
@@ -3717,6 +3734,9 @@ async def get_guest_history(
         "current_bookings": current_bookings,
         "total_spent": round(total_spent, 2),
         "total_advance_paid": round(total_advance_paid, 2),
+        "total_paid": total_paid,
+        "total_refunded": total_refunded,
+        "refunds_pending": refunds_pending,
         "total_nights_stayed": total_nights,
         "first_visit": bookings[-1].get("created_at") if bookings else None,
         "last_visit": bookings[0].get("created_at") if bookings else None
@@ -3742,7 +3762,11 @@ async def get_guest_history(
             "balance_amount": booking.get("balance_amount", 0),
             "payment_mode": booking.get("payment_mode"),
             "created_at": booking.get("created_at"),
-            "extra_beds": booking.get("extra_beds", 0)
+            "extra_beds": booking.get("extra_beds", 0),
+            "final_payment": booking.get("final_payment", 0),
+            "handed_back": round(-(booking.get("final_payment") or 0), 2) if (booking.get("final_payment") or 0) < 0 else 0,
+            "refund_due": booking.get("refund_due", 0),
+            "refunds": refunds_by_booking.get(booking.get("id"), []),
         })
     
     return {

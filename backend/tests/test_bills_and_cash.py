@@ -79,3 +79,20 @@ def test_daily_cash_copes_with_old_or_untidy_payment_records(api):
     assert r.json()["by_mode"] == {"not recorded": 550.0, "cash": 400.0}
     r = api.client.post("/api/reports/daily-cash/close", json={"day": "2026-12-02", "counted": {"cash": 400, "not recorded": 550}})
     assert r.status_code == 200 and r.json()["differences"] == {}
+
+
+def test_guest_history_shows_refunds_paid_pending_and_handed_back(api):
+    api.seed("bookings", [booking(status="cancelled", guest_name="Refund Guest"),
+                          booking(id="b2", booking_number="BK0002", status="checked_out", guest_name="Refund Guest",
+                                  final_payment=-100.0, actual_checkout_date="2026-05-12"),
+                          booking(id="b3", booking_number="BK0003", status="cancelled", guest_name="Refund Guest")])
+    api.seed("refunds", [{"id": "f1", "booking_id": "b1", "booking_number": "BK0001", "guest_name": "Refund Guest", "amount": 400.0,
+                          "status": "completed", "refund_date": "2026-05-03", "transaction_ref": "UPI123", "created_at": "2026-05-01"},
+                         {"id": "f2", "booking_id": "b3", "booking_number": "BK0003", "guest_name": "Refund Guest", "amount": 200.0,
+                          "status": "pending", "created_at": "2026-05-02"}])
+    d = api.client.get("/api/guest-history", params={"guest_name": "Refund Guest"}).json()
+    st = d["statistics"]
+    assert (st["total_refunded"], st["refunds_pending"]) == (500.0, 200.0)    # 400 paid + 100 handed back; 200 pending
+    by = {b["booking_number"]: b for b in d["bookings"]}
+    assert by["BK0001"]["refunds"][0]["reference"] == "UPI123" and by["BK0001"]["refunds"][0]["paid_on"] == "2026-05-03"
+    assert by["BK0002"]["handed_back"] == 100 and by["BK0003"]["refunds"][0]["status"] == "pending"

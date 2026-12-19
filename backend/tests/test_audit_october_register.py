@@ -155,11 +155,9 @@ def test_the_real_approved_list_covers_exactly_the_agreed_bookings():
     # (the fixture patched it; reload the module's own literal for this check)
     import importlib
     mod = importlib.reload(corrections_service)
-    sep = mod.SEPTEMBER_RECONCILIATIONS
-    real = {k: v for k, v in mod.APPROVED_RECONCILIATIONS.items() if k not in sep}   # October only
-    assert "BK1293" in real
+    later = {**mod.SEPTEMBER_RECONCILIATIONS, **mod.NOVEMBER_RECONCILIATIONS}
+    real = {k: v for k, v in mod.APPROVED_RECONCILIATIONS.items() if k not in later}   # October only
     assert sum(1 for v in real.values() if v.get("extra_bed")) == 2 and sum(1 for v in real.values() if v.get("extra_bed_top_up")) == 5
-    assert real["BK1293"]["cancel_total"] == 21000.0
     assert sum(1 for v in real.values() if v.get("org_rate")) == 8
     assert {n for n, v in real.items() if v.get("waive_penalty")} == {"BK1138", "BK1184"}
     assert {n for n, v in real.items() if v.get("set_payments")} == {"BK1159", "BK1279", "BK1286"}
@@ -212,3 +210,33 @@ def test_bill_named_rooms_at_given_categories(api):
     assert plan["BKC2"]["status"] == "ready", plan["BKC2"]["reason"]
     api.client.post("/api/admin/corrections/apply")
     assert reported_total(api, "c2")["total_amount"] == 2000      # test rates: 2 x 600 Non-Org + 2 x 400 Org Cat II
+
+
+def test_the_november_list_matches_the_register():
+    import importlib
+    nov = importlib.reload(corrections_service).NOVEMBER_RECONCILIATIONS
+    assert set(nov) == {"BK1189", "BK1350", "BK1443", "BK1551", "BK1330", "BK1493", "BK1293"}
+    assert nov["BK1293"]["reinstate"]["check_in"] == "2026-11-14" and nov["BK1293"]["total"] == 2400
+
+
+def test_a_booking_cancelled_by_mistake_is_reinstated_with_its_real_dates(api):
+    corrections_service.APPROVED_RECONCILIATIONS["BKR"] = {"label": "November register", "total": 1000.0, "reinstate": {
+        "was_check_in": "2026-04-10", "check_in": "2026-05-10", "check_out": "2026-05-12", "room": "C1-01", "final_payment": 600.0}}
+    api.seed("bookings", [booking(id="r", booking_number="BKR", status="cancelled", check_in_date="2026-04-10",
+                                  check_out_date="2026-04-12", total_amount=1000.0, advance_paid=400.0, final_payment=0.0)])
+    plan = {p["booking_number"]: p for p in api.client.get("/api/admin/corrections").json()["preview"]}
+    assert plan["BKR"]["status"] == "ready", plan["BKR"]["reason"]
+    assert "No refund was ever recorded" in plan["BKR"]["note"]
+    api.client.post("/api/admin/corrections/apply")
+    b = api.find_one("bookings", {"id": "r"})
+    assert (b["status"], b["check_in_date"], b["actual_checkout_date"], b["balance_amount"]) == ("checked_out", "2026-05-10", "2026-05-12", 0.0)
+    assert reported_total(api, "r")["total_amount"] == 1000
+
+
+def test_reinstating_is_refused_if_the_room_was_taken_or_a_refund_is_pending(api):
+    corrections_service.APPROVED_RECONCILIATIONS["BKR"] = {"label": "x", "total": 1000.0, "reinstate": {
+        "was_check_in": "2026-04-10", "check_in": "2026-05-10", "check_out": "2026-05-12", "room": "C1-01", "final_payment": 600.0}}
+    api.seed("bookings", [booking(id="r", booking_number="BKR", status="cancelled", check_in_date="2026-04-10", check_out_date="2026-04-12"),
+                          out(id="o", booking_number="BKO", check_in_date="2026-05-11", check_out_date="2026-05-13", actual_checkout_date="2026-05-13")])
+    plan = {p["booking_number"]: p for p in api.client.get("/api/admin/corrections").json()["preview"]}
+    assert plan["BKR"]["status"] == "skipped" and "held by BKO" in plan["BKR"]["reason"]

@@ -725,6 +725,15 @@ export default function Bookings() {
 
   const executeBooking = async () => {
     const formData = pendingBookingData || bookingForm;
+    // A booking dated in the past is almost always a wrong month or year (BK1293 was saved for
+    // 14 Oct instead of 14 Nov, then billed 35 nights and cancelled). Make staff confirm.
+    if (formData.check_in_date) {
+      const ci = format(formData.check_in_date, "yyyy-MM-dd");
+      if (ci < istTodayStr() && !window.confirm(
+        `The check-in date ${format(formData.check_in_date, "dd/MM/yyyy")} is in the PAST.\n\n` +
+        "Press OK only if this really is a past stay being entered late. Otherwise press Cancel and correct the month or year."
+      )) return;
+    }
     // Most month-end disputes were Org guests saved as Non-Org at booking (billed ₹100-200 a
     // night more). Make staff confirm.
     if (!formData.is_org && !window.confirm(
@@ -4347,6 +4356,22 @@ export default function Bookings() {
                   </div>
                 </div>
 
+                {/* Money record: paid, refunded, refunds still pending */}
+                <div className="grid grid-cols-3 gap-3 text-center text-sm" data-testid="guest-money-record">
+                  <div className="rounded-xl border border-slate-200 p-3">
+                    <div className="font-bold text-slate-800">{fmtINR(guestHistoryData.statistics.total_paid || 0, 0)}</div>
+                    <div className="text-xs text-slate-500">Paid by the guest</div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 p-3">
+                    <div className="font-bold text-slate-800">{fmtINR(guestHistoryData.statistics.total_refunded || 0, 0)}</div>
+                    <div className="text-xs text-slate-500">Refunded to the guest</div>
+                  </div>
+                  <div className={`rounded-xl border p-3 ${guestHistoryData.statistics.refunds_pending ? "border-red-300 bg-red-50" : "border-slate-200"}`}>
+                    <div className="font-bold text-slate-800">{fmtINR(guestHistoryData.statistics.refunds_pending || 0, 0)}</div>
+                    <div className="text-xs text-slate-500">Refund not yet paid</div>
+                  </div>
+                </div>
+
                 {/* Booking History */}
                 <div>
                   <h3 className="font-semibold text-slate-800 mb-4 flex items-center gap-2">
@@ -4400,6 +4425,21 @@ export default function Bookings() {
 
                         {booking.extra_beds > 0 && (
                           <p className="text-xs text-slate-500 mt-2">Extra Beds: {booking.extra_beds}</p>
+                        )}
+                        <p className="text-xs text-slate-600 mt-2">
+                          Paid: advance {fmtINR(booking.advance_paid || 0, 0)}
+                          {booking.final_payment > 0 ? ` + ${fmtINR(booking.final_payment, 0)} at check-out` : ""}
+                          {booking.handed_back > 0 ? ` · handed back ${fmtINR(booking.handed_back, 0)} at check-out` : ""}
+                        </p>
+                        {(booking.refunds || []).map((r, i) => (
+                          <p key={i} className={`text-xs mt-1 ${r.status === "completed" ? "text-emerald-700" : "text-red-700"}`}>
+                            Refund {fmtINR(r.amount, 0)}: {r.status === "completed"
+                              ? `paid${r.paid_on ? ` on ${String(r.paid_on).slice(0, 10).split("-").reverse().join("/")}` : ""}${r.reference ? ` (ref ${r.reference})` : ""}`
+                              : "not yet paid"}
+                          </p>
+                        ))}
+                        {booking.status === "cancelled" && booking.advance_paid > 0 && !(booking.refunds || []).length && (
+                          <p className="text-xs mt-1 text-slate-500">No refund recorded for this cancellation (advance kept).</p>
                         )}
                       </div>
                     ))}

@@ -5,6 +5,16 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-19 — November corrections; BK1293 to be reinstated; refunds in guest history (branch: claude/qa-audit-fixes)
+Owner: register bill 21840 is BK1293 — entered with 14-18 OCT dates by mistake, stayed 14-18 NOV
+in room C2-07, checked out 18 Nov and wrongly billed 35 nights; we had cancelled it on 19 Nov.
+Corrections ready to Apply (label "November register"): reinstate BK1293 as 14-18 Nov, Rs 2,400
+(refused if the room was taken or a refund is pending; no refund was ever recorded by the app),
+waive penalty BK1189/BK1350, Org rate BK1443/BK1551, bed BK1330, BK1493 Rs 800 advance + log;
+a second Apply syncs BK1293's payments log. Still open: the 2-room booking's second Rs 75 bed
+(booking number needed). Guest history now shows paid / refunded / refund pending per guest and
+per booking. New bookings dated in the past need a confirmation.
+
 ## 2026-12-19 — November reconciled against the register: audit verified (branch: claude/qa-audit-fixes)
 App ₹2,17,750 vs register/accountant ₹2,17,400 (+₹350), fully explained: BK1189 +1,200 and
 BK1350 +700 (early-departure penalty not charged on paper), BK1443 +800 and BK1551 +200 (app

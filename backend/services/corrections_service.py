@@ -62,7 +62,10 @@ APPROVED_REFUND_DUE_RESETS = {
 #                 difference moves between "advance" and "final payment"
 #   cancel_total  the booking was never in the register: cancel it (guard: its stored total)
 APPROVED_RECONCILIATIONS = {
-    "BK1293": {"cancel_total": 21000.0},   # stored bill (35 nights to its 18 Nov check-out); October reports carry 10,800 of it
+    # BK1293: cancelled 19 Nov as "not in the register" (that cancel is recorded in data_corrections).
+    # Owner, 19 Dec: it is the register's bill 21840 — the guest stayed 14-18 NOV in room 07; the
+    # booking had been entered with October dates by mistake. Reinstated with the real dates below
+    # (NOVEMBER_RECONCILIATIONS).
     "BK1184": {"org_rate": True, "waive_penalty": True, "total": 2700.0},
     "BK1138": {"waive_penalty": True, "total": 675.0},
     "BK1122": {"org_rate": True, "total": 4800.0},
@@ -144,6 +147,20 @@ SEPTEMBER_RECONCILIATIONS = {
 }
 APPROVED_RECONCILIATIONS.update(SEPTEMBER_RECONCILIATIONS)
 
+# November 2026, against the register and the accountant's sheet (owner, 19 Dec 2026).
+_NOV = {"label": "November register"}
+NOVEMBER_RECONCILIATIONS = {
+    "BK1189": {**_NOV, "waive_penalty": True, "total": 675.0},      # register bill 21767: 1 night + bed
+    "BK1350": {**_NOV, "waive_penalty": True, "total": 2100.0},     # register bill 21775: 3 nights, 2-5 Nov
+    "BK1443": {**_NOV, "org_rate": True, "total": 2400.0},          # register: 4 nights at the Org rate
+    "BK1551": {**_NOV, "org_rate": True, "total": 1550.0},          # register bill 21902: Org rate + bed
+    "BK1330": {**_NOV, "extra_bed": (1, 1), "total": 875.0},        # register bill 21757: bed not entered
+    "BK1493": {**_NOV, "set_payments": ((0.0, 575.0), (800.0, 575.0))},  # register bills 21861-62: Rs 800 advance
+    "BK1293": {**_NOV, "reinstate": {"was_check_in": "2026-10-14", "check_in": "2026-11-14", "check_out": "2026-11-18",
+                                     "room": "C2-07", "final_payment": 2000.0}, "total": 2400.0},   # register bill 21840
+}
+APPROVED_RECONCILIATIONS.update(NOVEMBER_RECONCILIATIONS)
+
 # The dashboard's Net Revenue counts the PAYMENTS LOG (db.payments), not the booking's advance /
 # final-payment fields. The October payment-field corrections (BK1286, BK1159, BK1279) changed the
 # booking fields only, so the log is brought into line with them: booking_number -> the difference
@@ -155,6 +172,8 @@ APPROVED_CASH_LOG_SYNC = {
     "BK1159": (500.0, 0.0),     # ₹500 advance taken (register serial 125) but never entered
     "BK1279": (-400.0, 0.0),    # advance entered as ₹800; register serial 129 shows ₹400
     "BK1170": (200.0, 0.0),     # ₹600 advance taken, ₹400 entered (Sep sheet ser 134)
+    "BK1493": (800.0, 0.0),     # ₹800 advance taken, never entered (Nov register bills 21861-62)
+    "BK1293": None,             # after reinstatement: bring the log in line with whatever the booking then holds
 }
 
 WIDE = (date(2000, 1, 1), date(2100, 1, 1))
@@ -361,7 +380,8 @@ async def payments_log_totals(db, booking_id: str) -> Dict[str, float]:
 
 async def _plan_cash_log(db, number: str, expected) -> Dict:
     item = {"booking_number": number, "kind": "cash_log", "label": "payments log",
-            "description": f"payments log: advance {expected[0]:+g}, final {expected[1]:+g} (to match the booking)",
+            "description": (f"payments log: advance {expected[0]:+g}, final {expected[1]:+g} (to match the booking)"
+                            if expected is not None else "payments log: match the booking's advance and final payment"),
             "status": "skipped", "reason": None, "before": {}, "after": {}}
     bk = await db.bookings.find_one({"booking_number": number}, {"_id": 0})
     if not bk:
@@ -373,7 +393,7 @@ async def _plan_cash_log(db, number: str, expected) -> Dict:
     if diff == (0.0, 0.0):
         item["reason"] = "the payments log already matches the booking"
         return item
-    if diff != (_num(expected[0]), _num(expected[1])):
+    if expected is not None and diff != (_num(expected[0]), _num(expected[1])):
         item["reason"] = (f"the log differs from the booking by advance {diff[0]:+g}, final {diff[1]:+g}, "
                           f"not the {expected[0]:+g}, {expected[1]:+g} expected — not applied")
         return item
@@ -389,6 +409,57 @@ async def _plan_cash_log(db, number: str, expected) -> Dict:
                          "correction": "Owner-approved: payments log aligned with the paper register (Nov 2026)"})
     item.update(status="ready", booking_id=bk["id"], before={"log": log},
                 after={"rows_to_add": rows}, note="Changes the dashboard's Net Revenue for the month of each row.")
+    return item
+
+
+async def _plan_reinstate(db, bk: Dict, spec: Dict, settings: Dict, room_maps: Dict) -> Dict:
+    """Bring back a booking that was cancelled by mistake, as the stay it really was (real dates,
+    checked out, billed by the money engine). Refused if the room was held by another booking on
+    those nights, or if a refund is pending on it."""
+    r = spec["reinstate"]
+    item = {"booking_number": bk.get("booking_number"), "kind": "reconciliation", "label": spec.get("label", ""),
+            "description": f"reinstate as the stay {r['check_in']} to {r['check_out']} in room {r['room']}",
+            "status": "skipped", "reason": None, "before": {}, "after": {}}
+    if bk.get("status") != "cancelled" or (bk.get("check_in_date") or "")[:10] != r["was_check_in"]:
+        item["reason"] = "already reinstated or changed since — nothing to do" if bk.get("status") == "checked_out" \
+            else f"booking is {bk.get('status')} with check-in {bk.get('check_in_date')} — not applied"
+        return item
+    if r["room"] not in (bk.get("room_numbers") or []):
+        item["reason"] = f"room {r['room']} is not on this booking — not applied"
+        return item
+    clash = await db.bookings.find_one({
+        "id": {"$ne": bk["id"]}, "status": {"$in": ["confirmed", "checked_in", "checked_out"]}, "room_numbers": r["room"],
+        "check_in_date": {"$lt": r["check_out"]},
+        "$or": [{"actual_checkout_date": {"$gt": r["check_in"]}}, {"actual_checkout_date": None, "check_out_date": {"$gt": r["check_in"]}}],
+    }, {"_id": 0, "booking_number": 1})
+    if clash:
+        item["reason"] = f"room {r['room']} is held by {clash.get('booking_number')} on those nights — not applied"
+        return item
+    refunds = await db.refunds.find({"booking_id": bk["id"]}, {"_id": 0}).to_list(50)
+    if any(x.get("status") != "completed" for x in refunds):
+        item["reason"] = "a refund is pending on this booking — resolve it before reinstating"
+        return item
+    nights = (date.fromisoformat(r["check_out"]) - date.fromisoformat(r["check_in"])).days
+    cand = {**bk, "status": "checked_out", "check_in_date": r["check_in"], "check_out_date": r["check_out"],
+            "actual_checkout_date": r["check_out"], "charged_nights": nights, "charge_reason": "normal",
+            "room_segments": None}
+    fin = booking_financials(cand, settings, *WIDE, room_maps)
+    if _num(fin["total_amount"]) != _num(spec["total"]):
+        item["reason"] = f"the money engine gives {fin['total_amount']} for this stay, not the register's {spec['total']} — not applied"
+        return item
+    final = _num(r.get("final_payment"))
+    after = {"status": "checked_out", "check_in_date": r["check_in"], "check_out_date": r["check_out"],
+             "actual_checkout_date": r["check_out"], "charged_nights": nights, "charge_reason": "normal",
+             "total_amount": _num(fin["total_amount"]), "room_rent_total": _num(fin["room_rent"]),
+             "license_fee_total": _num(fin["license_fee"]), "final_payment": final,
+             "balance_amount": round(_num(fin["total_amount"]) - _num(bk.get("advance_paid")) - final, 2),
+             "notes": f"{bk.get('notes') or ''} | Reinstated (owner, Dec 2026): the stay was {r['check_in']} to "
+                      f"{r['check_out']}; it had been entered with {r['was_check_in'][:7]} dates by mistake."}
+    after = {k: v for k, v in after.items() if v != bk.get(k)}
+    note = ("Refunds on record: " + ", ".join(f"{x.get('amount')} paid {x.get('refund_date') or ''}" for x in refunds)
+            if refunds else "No refund was ever recorded on this booking.")
+    item.update(status="ready", booking_id=bk["id"], before={k: bk.get(k) for k in after}, after=after,
+                note=note + " Press Apply a second time afterwards to bring the payments log in line.")
     return item
 
 
@@ -455,7 +526,10 @@ async def plan_corrections(db) -> List[Dict]:
                          "description": _describe(spec), "status": "skipped", "reason": "booking not found",
                          "before": {}, "after": {}})
             continue
-        plan.append(_plan_reconciliation(bk, spec, settings, room_maps))
+        if spec.get("reinstate"):
+            plan.append(await _plan_reinstate(db, bk, spec, settings, room_maps))
+        else:
+            plan.append(_plan_reconciliation(bk, spec, settings, room_maps))
     for number, expected in APPROVED_CASH_LOG_SYNC.items():
         plan.append(await _plan_cash_log(db, number, expected))
     for item in plan:

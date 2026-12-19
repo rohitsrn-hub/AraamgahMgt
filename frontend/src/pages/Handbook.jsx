@@ -70,7 +70,7 @@ const SECTIONS = [
         "Bookings → New Booking.",
         "Enter the guest's name and 10-digit mobile number.",
         "Tick Organization if the guest is an Org member and choose the colour. If you leave it unticked the booking is Non-Org and you will be asked to confirm — Non-Org rates are higher.",
-        "Choose check-in and check-out dates, the number of rooms, and the rooms (only free rooms are offered).",
+        "Choose check-in and check-out dates, the number of rooms, and the rooms (only free rooms are offered). A check-in date in the past needs a confirmation — check the month and year.",
         "Mix & match: if no single room is free for the whole stay, rooms can be chosen night by night.",
         "Advance: the box starts at the default (₹400 per room; none for a same-day booking). Type the amount ACTUALLY received — the app keeps what you type.",
         "Choose the payment mode and enter the receipt/UPI/card/bank reference, then save. A booking slip can be printed.",
@@ -139,6 +139,7 @@ const SECTIONS = [
         "Only a booking that has NOT been checked in can be cancelled. A guest who has checked in is checked out instead; a check-in made by mistake is undone by an administrator deleting the booking.",
         "The refund follows the cancellation policy in Settings (by hours before arrival); it is never more than the advance.",
         "Pending refunds appear on the Dashboard. Mark a refund paid when the money is returned — it is then deducted in Net Revenue.",
+        "Guest history (Bookings → guest history) shows, for each guest, what they paid, every refund (paid with date and reference, or still pending) and money handed back at check-out.",
       ]} />
     </>),
   },
