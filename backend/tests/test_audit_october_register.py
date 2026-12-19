@@ -215,7 +215,7 @@ def test_bill_named_rooms_at_given_categories(api):
 def test_the_november_list_matches_the_register():
     import importlib
     nov = importlib.reload(corrections_service).NOVEMBER_RECONCILIATIONS
-    assert set(nov) == {"BK1189", "BK1350", "BK1443", "BK1551", "BK1330", "BK1493", "BK1293"}
+    assert set(nov) == {"BK1189", "BK1350", "BK1443", "BK1551", "BK1330", "BK1493", "BK1293", "BK1436"}
     assert nov["BK1293"]["reinstate"]["check_in"] == "2026-11-14" and nov["BK1293"]["total"] == 2400
 
 
@@ -240,3 +240,16 @@ def test_reinstating_is_refused_if_the_room_was_taken_or_a_refund_is_pending(api
                           out(id="o", booking_number="BKO", check_in_date="2026-05-11", check_out_date="2026-05-13", actual_checkout_date="2026-05-13")])
     plan = {p["booking_number"]: p for p in api.client.get("/api/admin/corrections").json()["preview"]}
     assert plan["BKR"]["status"] == "skipped" and "held by BKO" in plan["BKR"]["reason"]
+
+
+def test_set_the_extra_beds_of_a_multi_room_booking(api):
+    corrections_service.APPROVED_RECONCILIATIONS["BKS"] = {"label": "November register", "set_extra_bed": (2, 1), "total": 650.0}
+    api.seed("bookings", [out(id="s", booking_number="BKS", check_out_date="2026-05-11", actual_checkout_date="2026-05-11",
+                              charged_nights=1, extra_beds_checkout=1, extra_bed_days=1, extra_bed_charge_checkout=75.0,
+                              total_amount=575.0, advance_paid=0.0, final_payment=650.0, balance_amount=-75.0)])
+    plan = {p["booking_number"]: p for p in api.client.get("/api/admin/corrections").json()["preview"]}
+    assert plan["BKS"]["status"] == "ready", plan["BKS"]["reason"]
+    api.client.post("/api/admin/corrections/apply")
+    b = api.find_one("bookings", {"id": "s"})
+    assert (b["extra_beds_checkout"], b["extra_bed_days"], b["extra_bed_charge_checkout"], b["total_amount"], b["balance_amount"]) == (2, 1, 150.0, 650.0, 0.0)
+    assert reported_total(api, "s")["total_amount"] == 650

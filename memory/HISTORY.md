@@ -5,6 +5,12 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-19 — November: owner applied the corrections; BK1436 bed added (branch: claude/qa-audit-fixes)
+Owner applied the November corrections (twice) and ran the audit. Last item: BK1436 (register
+bills 21824-25), 2 rooms 1 night with a bed in each; the app had 1 bed. Correction ready:
+2 beds x 1 night (total Rs 1,550) and the Rs 75 paid recorded, payments log synced on a second Apply.
+After it, November in the app should equal the register (Rs 2,17,400).
+
 ## 2026-12-19 — Early-departure penalty removed (branch: claude/qa-audit-fixes)
 Owner: there is no early-departure penalty. Check-out now always bills the nights actually
 stayed (charge_reason "early_checkout"); the check-in "planned early check-out" field, the red
