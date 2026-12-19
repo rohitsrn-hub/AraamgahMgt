@@ -5,6 +5,16 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-19 — November reconciled against the register: audit verified (branch: claude/qa-audit-fixes)
+App ₹2,17,750 vs register/accountant ₹2,17,400 (+₹350), fully explained: BK1189 +1,200 and
+BK1350 +700 (early-departure penalty not charged on paper), BK1443 +800 and BK1551 +200 (app
+Non-Org, register Org), BK1330 −75 (bed not entered), a 4-night ₹2,400 stay on the register
+(bill 21840) with no booking in the app's November, and a second ₹75 bed on a 2-room booking.
+BK1493 is not a shortfall: the register shows an ₹800 advance the app never recorded.
+Advances: app ₹42,800 vs register ₹44,000 (= ₹800 + ₹400 of the missing stay). Accountant
+sheet arithmetically clean. The audit's 6 flags were all real; it cannot see a booking missing
+from the app or a bed missing where the cash matched the app's bill.
+
 ## 2026-12-16 — Audit page: checklist + issue cards, for every user (branch: claude/qa-audit-fixes)
 Owner asked for a friendlier audit. New menu item "Audit" (all roles): the checks tick off one by
 one with plain results (reports agree, bills, money collected, cash log, bill numbers, open
