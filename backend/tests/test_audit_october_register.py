@@ -215,7 +215,7 @@ def test_bill_named_rooms_at_given_categories(api):
 def test_the_november_list_matches_the_register():
     import importlib
     nov = importlib.reload(corrections_service).NOVEMBER_RECONCILIATIONS
-    assert set(nov) == {"BK1189", "BK1350", "BK1443", "BK1551", "BK1330", "BK1493", "BK1293", "BK1436"}
+    assert set(nov) == {"BK1189", "BK1350", "BK1443", "BK1551", "BK1330", "BK1493", "BK1293"}
     assert nov["BK1293"]["reinstate"]["check_in"] == "2026-11-14" and nov["BK1293"]["total"] == 2400
 
 

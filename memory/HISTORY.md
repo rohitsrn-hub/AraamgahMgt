@@ -5,6 +5,13 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-19 — November closes exactly; the accountant's sheet had one bed too many (branch: claude/qa-audit-fixes)
+Register re-checked for bills 21824-25 (BK1436): ONE extra bed, Rs 1,475 paid, exactly as the app.
+The accountant's sheet adds a bed to 21825 (+Rs 75): sheet error. BK1436 correction withdrawn.
+True November register total = Rs 2,17,400 - 75 = Rs 2,17,325, which is what the app gives after the
+November corrections (2,17,750 - 1,200 - 700 - 800 - 200 + 75 + 2,400). The other 17 lines on that
+register page match the sheet.
+
 ## 2026-12-19 — November: owner applied the corrections; BK1436 bed added (branch: claude/qa-audit-fixes)
 Owner applied the November corrections (twice) and ran the audit. Last item: BK1436 (register
 bills 21824-25), 2 rooms 1 night with a bed in each; the app had 1 bed. Correction ready:

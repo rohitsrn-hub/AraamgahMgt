@@ -158,8 +158,8 @@ NOVEMBER_RECONCILIATIONS = {
     "BK1493": {**_NOV, "set_payments": ((0.0, 575.0), (800.0, 575.0))},  # register bills 21861-62: Rs 800 advance
     "BK1293": {**_NOV, "reinstate": {"was_check_in": "2026-10-14", "check_in": "2026-11-14", "check_out": "2026-11-18",
                                      "room": "C2-07", "final_payment": 2000.0}, "total": 2400.0},   # register bill 21840
-    # register bills 21824-25: a bed in each of the 2 rooms, Rs 400 advance on each, Rs 1,550 paid in all
-    "BK1436": {**_NOV, "set_extra_bed": (2, 1), "set_payments": ((800.0, 675.0), (800.0, 750.0)), "total": 1550.0},
+    # BK1436 (register bills 21824-25) needs no correction: the register shows ONE extra bed and Rs 1,475
+    # paid, as the app has it. The accountant's sheet wrongly shows a bed on 21825 too (owner check, 19 Dec).
 }
 APPROVED_RECONCILIATIONS.update(NOVEMBER_RECONCILIATIONS)
 
@@ -176,7 +176,6 @@ APPROVED_CASH_LOG_SYNC = {
     "BK1170": (200.0, 0.0),     # ₹600 advance taken, ₹400 entered (Sep sheet ser 134)
     "BK1493": (800.0, 0.0),     # ₹800 advance taken, never entered (Nov register bills 21861-62)
     "BK1293": None,             # after reinstatement: bring the log in line with whatever the booking then holds
-    "BK1436": None,             # after its payment correction: bring the log in line with the booking
 }
 
 WIDE = (date(2000, 1, 1), date(2100, 1, 1))
