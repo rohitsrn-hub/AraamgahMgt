@@ -5,6 +5,15 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-19 — November: full line-by-line check, register vs accountant vs app (branch: claude/qa-audit-fixes)
+All 161 register lines (10 pages) read against the accountant's sheet: 160 identical; bill 21825
+differs (sheet adds a Rs 75 bed). The register's own summary page carries the same error (80 beds,
+Rs 6,000, total Rs 2,17,400; lines give 79, Rs 5,925, Rs 2,17,325) and states advances adjusted
+"111 x 400 = Rs 44,400" where the lines total Rs 44,000 (so "balance advance Rs 21,200" should be
+Rs 21,600). App after the November corrections = Rs 2,17,325, 319 room-days, advances Rs 44,000:
+matches the register lines exactly. No November stay runs past 1 Dec. Not verifiable from the
+photos: "164 advances received / 25 no-shows".
+
 ## 2026-12-19 — November closes exactly; the accountant's sheet had one bed too many (branch: claude/qa-audit-fixes)
 Register re-checked for bills 21824-25 (BK1436): ONE extra bed, Rs 1,475 paid, exactly as the app.
 The accountant's sheet adds a bed to 21825 (+Rs 75): sheet error. BK1436 correction withdrawn.
