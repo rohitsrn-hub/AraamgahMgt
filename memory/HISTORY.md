@@ -5,6 +5,12 @@ feature or fix (newest first). Product terms, not code terms.
 
 ---
 
+## 2026-12-19 — Early-departure penalty removed (branch: claude/qa-audit-fixes)
+Owner: there is no early-departure penalty. Check-out now always bills the nights actually
+stayed (charge_reason "early_checkout"); the check-in "planned early check-out" field, the red
+warning and the admin "waive" checkbox are gone. Bills already made under the old rule keep
+their stored amount in reports so no past month moves (BK1189/BK1350 are being corrected).
+
 ## 2026-12-19 — November corrections; BK1293 to be reinstated; refunds in guest history (branch: claude/qa-audit-fixes)
 Owner: register bill 21840 is BK1293 — entered with 14-18 OCT dates by mistake, stayed 14-18 NOV
 in room C2-07, checked out 18 Nov and wrongly billed 35 nights; we had cancelled it on 19 Nov.

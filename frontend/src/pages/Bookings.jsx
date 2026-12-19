@@ -1147,7 +1147,6 @@ export default function Bookings() {
         bank_account: actionForm.bank_account || undefined,
         upi_id: actionForm.upi_id || undefined,
         upi_phone: actionForm.upi_phone || undefined,
-        planned_early_checkout_date: actionForm.planned_early_checkout_date || undefined,  // Early checkout notification
         allow_early_arrival: earlyArrivalDays(selectedBooking) > 0,  // staff saw the early-arrival notice in this dialog
         family_members: allFamilyMembers.length > 0 ? allFamilyMembers : undefined,
         room_guest_mapping: roomGuestMapping,  // Send room-guest mapping with inline family members
@@ -1280,7 +1279,6 @@ export default function Bookings() {
         confirm_late: !!form.confirm_late,
         confirm_payment_difference: !!form.payment_difference_reason,
         payment_difference_reason: form.payment_difference_reason || undefined,
-        waive_penalty: user?.role === "admin" && !!form.waive_penalty,
         // Include payment details
         card_last4: form.card_last4 || undefined,
         card_type: form.card_type || undefined,
@@ -1511,7 +1509,7 @@ export default function Bookings() {
   const openCheckOutDialog = (booking, defaultDate) => {
     setSelectedBooking(booking);
     const overdue = booking?.check_out_date && booking.check_out_date < istTodayStr();
-    setActionForm(prev => ({ ...prev, waive_penalty: false, extra_bed_from: "", actual_checkout_date: defaultDate || (overdue ? booking.check_out_date : undefined) }));
+    setActionForm(prev => ({ ...prev, extra_bed_from: "", actual_checkout_date: defaultDate || (overdue ? booking.check_out_date : undefined) }));
     setShowCheckOut(true);
   };
 
@@ -1533,7 +1531,6 @@ export default function Bookings() {
             actual_checkout_date: checkoutDate,
             extra_beds: actionForm.extra_beds_checkout || 0,
             extra_bed_days: actionForm.extra_bed_days || 0,
-            waive_penalty: user?.role === "admin" && !!actionForm.waive_penalty,
             extra_bed_from: actionForm.extra_bed_from || undefined,
           },
         });
@@ -1550,7 +1547,7 @@ export default function Bookings() {
     }, 250);
     return () => { cancelled = true; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showCheckOut, selectedBooking?.id, checkoutDate, actionForm.extra_beds_checkout, actionForm.extra_bed_days, actionForm.waive_penalty, actionForm.extra_bed_from]);
+  }, [showCheckOut, selectedBooking?.id, checkoutDate, actionForm.extra_beds_checkout, actionForm.extra_bed_days, actionForm.extra_bed_from]);
 
   // Nights between check-in and the check-out date entered (caps "days used" for extra beds).
   const checkoutStayNights = () => Math.max(
@@ -3408,29 +3405,6 @@ export default function Bookings() {
                 </div>
               )}
 
-              {/* Early Checkout Notification (Optional) */}
-              <div>
-                <Label htmlFor="planned_early_checkout">Planning Early Checkout? (Optional)</Label>
-                <p className="text-xs text-slate-500 mb-2">
-                  If guest informs you they plan to checkout earlier than booked date, enter it here to charge only actual days stayed.
-                </p>
-                <Input 
-                  id="planned_early_checkout"
-                  type="date" 
-                  value={actionForm.planned_early_checkout_date || ''}
-                  onChange={(e) => setActionForm({...actionForm, planned_early_checkout_date: e.target.value})}
-                  className="mt-1"
-                  min={selectedBooking?.check_in_date}
-                  max={selectedBooking?.check_out_date}
-                  placeholder="Leave blank if full stay"
-                />
-                {actionForm.planned_early_checkout_date && (
-                  <p className="text-xs text-blue-600 mt-1">
-                    ✓ Guest will be charged from {selectedBooking?.check_in_date} to {actionForm.planned_early_checkout_date}
-                  </p>
-                )}
-              </div>
-
               {/* Notes */}
               <div>
                 <Label>Notes</Label>
@@ -3584,16 +3558,6 @@ export default function Bookings() {
                   <p className="text-xs text-slate-500 mt-1">
                     {format(parseISO(checkoutDate), "dd/MM/yyyy")}
                   </p>
-                  {selectedBooking?.planned_early_checkout_date && (
-                    <div className="mt-2 text-xs p-2 bg-green-50 border border-green-200 rounded">
-                      <p className="text-green-700">
-                        ✓ Guest informed at check-in about early checkout on {selectedBooking.planned_early_checkout_date}
-                      </p>
-                      <p className="text-green-600 mt-1">
-                        Will be charged for actual days only.
-                      </p>
-                    </div>
-                  )}
                   {checkoutDate > selectedBooking?.check_out_date && (
                     <div className="mt-2 text-xs p-2 bg-amber-100 border border-amber-300 rounded">
                       <p className="text-amber-800">
@@ -3602,21 +3566,9 @@ export default function Bookings() {
                       </p>
                     </div>
                   )}
-                  {!selectedBooking?.planned_early_checkout_date && actionForm.actual_checkout_date && actionForm.actual_checkout_date < selectedBooking?.check_out_date && (
-                    <div className="mt-2 text-xs p-2 bg-red-50 border border-red-200 rounded">
-                      <p className="text-red-700">
-                        ⚠️ Guest did NOT inform about early checkout at check-in.
-                      </p>
-                      <p className="text-red-600 mt-1">
-                        Full booking amount will be charged (from {selectedBooking.check_in_date} to {selectedBooking.check_out_date}).
-                      </p>
-                      {user?.role === "admin" && (
-                        <label className="flex items-start gap-2 mt-2 text-red-800 cursor-pointer" data-testid="waive-penalty">
-                          <input type="checkbox" className="mt-0.5" checked={!!actionForm.waive_penalty}
-                            onChange={(e) => setActionForm({ ...actionForm, waive_penalty: e.target.checked })} />
-                          <span>Waive this charge{checkoutQuote?.penalty_amount ? ` (${fmtINR(checkoutQuote.penalty_amount)})` : ""} — bill only the nights actually stayed. Administrator only; this is recorded on the booking.</span>
-                        </label>
-                      )}
+                  {checkoutDate < selectedBooking?.check_out_date && (
+                    <div className="mt-2 text-xs p-2 bg-blue-50 border border-blue-200 rounded">
+                      <p className="text-blue-800">Leaving before the booked date ({selectedBooking.check_out_date}): billed only for the nights actually stayed.</p>
                     </div>
                   )}
                 </div>
@@ -3639,8 +3591,7 @@ export default function Bookings() {
                       const numRooms = selectedBooking.num_rooms || (selectedBooking.room_ids || []).length || 1;
                       const reasonNote = {
                         late_checkout: "Billed to the checkout date entered (late check-out).",
-                        early_checkout_informed: "Early check-out, informed at check-in — billed for nights actually stayed.",
-                        early_checkout_not_informed: "Early check-out, NOT informed at check-in — billed for the full booked stay.",
+                        early_checkout: "Early check-out — billed for the nights actually stayed.",
                       }[q.charge_reason];
                       return (
                         <>

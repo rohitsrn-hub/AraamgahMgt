@@ -479,8 +479,8 @@ class CheckOutRequest(BaseModel):
     actual_checkout_date: Optional[str] = None  # YYYY-MM-DD format
     # Staff have seen the "this bills N extra nights" warning for a check-out well after the booked date
     confirm_late: bool = False
-    # Administrator forgives the full-stay charge for an early departure the guest did not announce
-    # at check-in: billed for the nights actually stayed. Administrators only.
+    # No longer used: there is no early-departure penalty (owner, Dec 2026). Accepted and ignored
+    # so an older screen still in a browser does not fail.
     waive_penalty: bool = False
     # The amount collected differs from the balance due (guest still owes, or paid more): staff
     # must confirm and say why. October 2026: unentered advances and unentered extra beds were
@@ -2881,12 +2881,9 @@ async def _checkout_bill(booking: dict, request_date: Optional[str], extra_beds:
 
     priced = booking
     if actual_dt < booked_out_dt:
-        if booking.get("planned_early_checkout_date"):
-            charged_nights, charge_reason = (actual_dt - check_in_dt).days, "early_checkout_informed"
-        elif waive_penalty:
-            charged_nights, charge_reason = (actual_dt - check_in_dt).days, "early_checkout_penalty_waived"
-        else:
-            charged_nights, charge_reason = (booked_out_dt - check_in_dt).days, "early_checkout_not_informed"
+        # Owner, Dec 2026: there is NO early-departure penalty. A guest who leaves early is billed
+        # for the nights actually stayed, whether or not they said so at check-in.
+        charged_nights, charge_reason = (actual_dt - check_in_dt).days, "early_checkout"
     elif actual_dt > booked_out_dt:
         charged_nights, charge_reason = (actual_dt - check_in_dt).days, "late_checkout"
         # Price the extra nights in the rooms the guest was in on the last
@@ -2931,11 +2928,7 @@ async def _checkout_bill(booking: dict, request_date: Optional[str], extra_beds:
         late_extra_amount = round(room_total - on_time, 2)
     # What the full-stay charge for an unannounced early departure adds (shown so an administrator
     # can decide to waive it).
-    penalty_amount = 0.0
-    if charge_reason == "early_checkout_not_informed":
-        penalty_amount = round(room_total - stay_charges(priced, settings, room_maps, max(0, (actual_dt - check_in_dt).days))["total"], 2)
-    elif charge_reason == "early_checkout_penalty_waived":
-        penalty_amount = round(stay_charges(priced, settings, room_maps, (booked_out_dt - check_in_dt).days)["total"] - room_total, 2)
+    penalty_amount = 0.0   # no early-departure penalty (owner, Dec 2026); kept in the reply for older screens
     total_due = room_total + extra_bed_charge
     advance_paid = booking.get("advance_paid", 0) or 0
     return {
@@ -2976,8 +2969,6 @@ async def checkout_quote(
         raise HTTPException(status_code=404, detail="Booking not found")
     if booking["status"] != BookingStatus.CHECKED_IN.value:
         raise HTTPException(status_code=400, detail="Booking is not checked in")
-    if waive_penalty and current_user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Only an administrator can waive the early check-out charge")
     bill = await _checkout_bill(booking, actual_checkout_date, extra_beds, extra_bed_days, waive_penalty, extra_bed_from)
     bill.pop("priced_booking")
     return bill
@@ -2995,8 +2986,6 @@ async def check_out(request: CheckOutRequest, current_user: dict = Depends(requi
     
     now = datetime.now(timezone.utc).isoformat()
 
-    if request.waive_penalty and current_user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Only an administrator can waive the early check-out charge")
     bill = await _checkout_bill(booking, request.actual_checkout_date, request.extra_beds_checkout, request.extra_bed_days,
                                 request.waive_penalty, request.extra_bed_from)
     if bill["late_nights"] >= LATE_CHECKOUT_CONFIRM_FROM_NIGHTS and not request.confirm_late:
@@ -3043,8 +3032,6 @@ async def check_out(request: CheckOutRequest, current_user: dict = Depends(requi
         "actual_checkout_date": actual_checkout_date,
         "charged_nights": charged_nights,
         "charge_reason": charge_reason,
-        **({"penalty_waived_by": current_user.get("username") or current_user.get("id"),
-            "penalty_waived_amount": bill["penalty_amount"]} if charge_reason == "early_checkout_penalty_waived" else {}),
         "room_rent_total": room_rent_only,       # rent only, as at check-in
         "license_fee_total": license_fee_only,
         "extra_beds_checkout": request.extra_beds_checkout,

@@ -33,7 +33,7 @@ const SECTIONS = [
         accountant uses, comes from what is entered here — so correct entries are the whole job.</p>
       <h4 className="font-semibold mt-3">Who can do what</h4>
       <Points items={[
-        "Administrator: everything, including rates, users, corrections, special rates, waiving penalties and closing a month.",
+        "Administrator: everything, including rates, users, corrections, special rates and closing a month.",
         "Staff: bookings, check-in, check-out, extensions, cancellations, rooms, toiletry, feedback, reports, daily cash, backups.",
         "Viewer: can look at everything allowed to them but cannot change anything.",
       ]} />
@@ -88,7 +88,6 @@ const SECTIONS = [
         "For each room, mark whether the main guest (Self) is in it and add each family member staying in that room.",
         "Org booking: for EVERY family member answer \"Org card seen?\" — Yes (Org rate) or No (Non-Org rate). There is no default; check-in will not go ahead until each one is answered. A room with anyone without a card is billed at the Non-Org rate.",
         "If any room will be billed Non-Org you are shown which and why — confirm only if correct.",
-        "If the guest said they will leave early, enter the planned early check-out date now. Only then are they billed for the nights actually stayed.",
         "Extra beds asked for at check-in are noted only — they are charged at check-out for the nights actually used.",
         "Press Check In. For Org guests the Org Data Form PDF downloads: print it and fill it by hand.",
       ]} />
@@ -126,7 +125,7 @@ const SECTIONS = [
       <h4 className="font-semibold mt-3">Billing rules</h4>
       <Points items={[
         "Late check-out: billed to the date entered. If that is 2 or more nights after the booked date you must confirm, and the extra amount is shown. If the guest really left on the booked date, change the date instead.",
-        "Early check-out: billed for nights actually stayed only if the guest said so at check-in; otherwise for the full booked stay. An administrator can tick \"Waive this charge\" on the check-out screen — the waiver is recorded with who did it and how much.",
+        "Early check-out: billed only for the nights actually stayed. There is no early-departure penalty.",
         "Extra beds: ₹75 per bed per night, charged only at check-out, for the nights actually used. Each bed-night counts in the month of that night.",
         "Special rate: a booking given a negotiated rate (e.g. a bulk booking) shows \"Special rate\" and is billed at it everywhere.",
       ]} />
@@ -210,8 +209,6 @@ const SECTIONS = [
       <h4 className="font-semibold">Special rate</h4>
       <p>Bookings → Amount column → "Set special rate". Enter the rates as <code>rent+licence</code> for Cat I and Cat II, e.g.
         <code> 470+30, 385+15</code>, and the reason. The booking is re-priced and every bill and report follows. Clear the box to remove it.</p>
-      <h4 className="font-semibold mt-3">Waive an early check-out charge</h4>
-      <p>On the check-out screen, tick "Waive this charge". Recorded with your name and the amount waived.</p>
       <h4 className="font-semibold mt-3">Bill numbers</h4>
       <p>Reports → Bill numbers. Before the first app bill you may set the starting number (e.g. the next number of the paper
         bill book). After that the series cannot be restarted: numbers are never reused and cancelled bills keep theirs.</p>

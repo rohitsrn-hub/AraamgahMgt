@@ -107,9 +107,9 @@ guess from field names.
 - **Late check-outs** are billed for the nights actually stayed, up to the
   check-out date entered. Staff must enter the real departure date; the screen
   defaults to today.
-- **Early check-outs**: billed for nights actually stayed only if the guest
-  said so at check-in; otherwise for the full booked stay (the room still
-  shows vacant from the real departure).
+- **Early check-outs** are billed for the nights actually stayed. There is no
+  early-departure penalty (owner, Dec 2026). Older bookings checked out under
+  the old penalty rule keep their stored bill unless corrected.
 - **A stay crossing a month boundary** splits night by night between the two
   months.
 

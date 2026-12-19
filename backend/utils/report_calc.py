@@ -107,7 +107,11 @@ def billing_stay(bk: dict):
     case: a checked-out booking whose early checkout was not informed in
     advance is billed for its full ORIGINALLY BOOKED nights as a penalty
     (owner/accountant ruling), so its billing window runs to the ORIGINAL
-    planned check_out_date rather than the real departure."""
+    planned check_out_date rather than the real departure.
+
+    Owner, Dec 2026: there is no longer such a penalty — check-out now bills the nights stayed
+    ("early_checkout"). This branch only keeps bills ALREADY made under the old rule as they
+    were stored, so no past month moves; named ones are fixed through approved corrections."""
     if bk.get("status") == "checked_out" and bk.get("charge_reason") == "early_checkout_not_informed":
         return _parse_date(bk.get("check_in_date")), _parse_date(bk.get("check_out_date"))
     return effective_stay(bk)

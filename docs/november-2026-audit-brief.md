@@ -11,7 +11,7 @@
 | **Org / Non-Org** | Non-Org needs a confirm at booking; at check-in "Org card seen? Yes/No" for every family member, no default | Wrong Non-Org billing was the biggest Sep/Oct error (₹12,100) |
 | **Advance** | The amount typed is kept (no reset to ₹400) | BK1170 type errors |
 | **Extra beds** | Charged at check-out, each bed-night in the month of that night | Month-end stays split correctly |
-| **Penalty / special rate** | Admin can waive an early-departure charge; admin can set a negotiated rate (bulk bookings) — both recorded | Real-world discounts are in the books, not done on paper |
+| **Early check-out / special rate** | Early check-out billed for nights stayed (no penalty, Dec 2026); admin can set a negotiated rate (bulk bookings), recorded | Real-world discounts are in the books, not done on paper |
 | **Payments log** | Audit check compares the cash log (Net Revenue) with each booking | Dashboard and bookings tell the same cash story |
 | **Bill numbers** | Issued by the app at check-out, never reused | Replaces the paper bill-number column |
 | **Daily cash** | Dashboard → "Today's cash": count and close each evening | Errors found the same day |

@@ -240,13 +240,24 @@ def test_checkout_with_a_garbage_date_is_a_clear_400_not_a_crash(api):
     assert api.find_one("bookings", {"id": "b1"})["status"] == "checked_in"
 
 
-def test_uninformed_early_checkout_charges_full_term_and_reports_agree(api):
+def test_early_checkout_is_billed_for_nights_stayed_there_is_no_penalty(api):
+    # Owner, Dec 2026: no early-departure penalty, whether or not the guest said so at check-in.
     api.seed("bookings", [booking(check_out_date="2026-05-14", total_amount=2000.0)])
     checkin(api)
+    q = api.client.get("/api/bookings/b1/checkout-quote", params={"actual_checkout_date": "2026-05-12"}).json()
+    assert (q["charge_reason"], q["total_due"], q["penalty_amount"]) == ("early_checkout", 1000, 0)
     out = checkout(api, actual_checkout_date="2026-05-12")
-    assert out["charge_reason"] == "early_checkout_not_informed" and out["total_amount"] == 2000
+    assert out["charge_reason"] == "early_checkout" and out["total_amount"] == 1000
     fin = reported_total(api, "b1")
-    assert fin["total_amount"] == 2000 and fin["nights"] == 2 and fin["billed_nights"] == 4
+    assert fin["total_amount"] == 1000 and fin["nights"] == 2 and fin["billed_nights"] == 2
+
+
+def test_older_bookings_billed_under_the_old_penalty_keep_their_stored_bill(api):
+    # Bills already made under the old rule are history: the reports keep counting them as billed,
+    # so no past month moves. (Corrections, not a rule change, fix those the owner names.)
+    api.seed("bookings", [booking(status="checked_out", check_out_date="2026-05-14", actual_checkout_date="2026-05-12",
+                                  charge_reason="early_checkout_not_informed", charged_nights=4, total_amount=2000.0)])
+    assert reported_total(api, "b1")["total_amount"] == 2000
 
 
 # ====================================================================
@@ -685,7 +696,7 @@ def test_on_time_and_early_checkouts_are_unchanged_by_the_late_rule(api):
     api.seed("bookings", [booking(check_out_date="2026-05-14", total_amount=2000.0)])
     checkin(api, planned_early_checkout_date="2026-05-12")
     out = checkout(api, actual_checkout_date="2026-05-12")
-    assert out["charge_reason"] == "early_checkout_informed" and out["total_amount"] == 1000
+    assert out["charge_reason"] == "early_checkout" and out["total_amount"] == 1000
 
 
 def test_extra_bed_is_charged_at_checkout_for_beds_times_days_used(api):
@@ -825,34 +836,6 @@ def test_one_night_late_needs_no_confirmation_and_the_quote_reports_the_lateness
 
 
 # ====================================================================
-# Administrator can waive the unannounced-early-departure charge
-# ====================================================================
-
-def test_admin_can_waive_the_early_departure_charge_and_it_is_recorded(api):
-    api.seed("bookings", [booking(check_out_date="2026-05-14")])          # booked 4 nights, Rs 500/night
-    checkin(api)
-    q = api.client.get("/api/bookings/b1/checkout-quote", params={"actual_checkout_date": "2026-05-11"}).json()
-    assert (q["charge_reason"], q["total_due"], q["penalty_amount"]) == ("early_checkout_not_informed", 2000, 1500)
-    q = api.client.get("/api/bookings/b1/checkout-quote", params={"actual_checkout_date": "2026-05-11", "waive_penalty": True}).json()
-    assert (q["charge_reason"], q["total_due"], q["penalty_amount"]) == ("early_checkout_penalty_waived", 500, 1500)
-    out = checkout(api, actual_checkout_date="2026-05-11", waive_penalty=True)
-    assert out["total_amount"] == 500 and out["charged_nights"] == 1
-    assert out["penalty_waived_by"] == "test-admin" and out["penalty_waived_amount"] == 1500
-    assert reported_total(api, "b1")["total_amount"] == 500
-
-
-def test_staff_cannot_waive_and_nothing_is_saved(api):
-    api.seed("bookings", [booking(check_out_date="2026-05-14")])
-    checkin(api)
-    api.as_role("staff")
-    r = api.client.get("/api/bookings/b1/checkout-quote", params={"actual_checkout_date": "2026-05-11", "waive_penalty": True})
-    assert r.status_code == 403
-    r = api.client.post("/api/bookings/check-out", json={"booking_id": "b1", "staff_id": "s1",
-                                                          "actual_checkout_date": "2026-05-11", "waive_penalty": True})
-    assert r.status_code == 403
-    assert api.find_one("bookings", {"id": "b1"})["status"] == "checked_in"
-    assert checkout(api, actual_checkout_date="2026-05-11")["total_amount"] == 2000      # staff still get the normal rule
-
 
 def test_audit_check_names_the_bookings_behind_a_report_disagreement(api, monkeypatch):
     api.seed("bookings", [booking(id="p", booking_number="BKP", status="checked_out", actual_checkout_date="2026-05-12",

@@ -51,10 +51,11 @@ Vercel site the same day. Never push half-done work.
   date entered. A check-out 2+ nights after the booked date is refused
   until the user confirms (`confirm_late`), and the Bookings page lists guests still
   checked in past their check-out date (`GET /bookings/overdue-checkout`).
-- **Early check-out** is billed for actual nights only if the guest said so at
-  check-in, otherwise for the full booked stay. An administrator may waive that
-  full-stay charge at check-out (`waive_penalty`; admin only, saved on the
-  booking with who waived it and how much). Check-in asks staff to confirm
+- **Early check-out** is billed for the nights actually stayed. There is NO
+  early-departure penalty (owner, Dec 2026; `charge_reason` "early_checkout").
+  Bookings checked out earlier under the old penalty ("early_checkout_not_informed")
+  keep their stored bill in reports (`report_calc.billing_stay`) so past months don't
+  move; named ones are fixed by corrections. Check-in asks staff to confirm
   every room billed at the Non-Org rate.
 - **Check-out payment** must equal the balance due; a different amount is refused
   until staff confirm and give a reason (`confirm_payment_difference`,
